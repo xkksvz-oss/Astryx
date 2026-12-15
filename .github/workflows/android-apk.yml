@@ -3,6 +3,7 @@ name: Build ASTRYX Android APK
 on:
   push:
     branches:
+      - "main"
       - "work/**"
     paths:
       - "ASTRYX-android-jni.zip"
