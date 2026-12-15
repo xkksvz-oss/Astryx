@@ -17,11 +17,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download repository archive (SHA-256 Git compatibility)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${GITHUB_REPOSITORY}/zipball/main \
+            -o repository.zip
+          mkdir repository
+          unzip -q repository.zip -d repository
+          ROOT="$(find repository -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -f "$ROOT/ASTRYX-android-jni.zip"
+          cp "$ROOT/ASTRYX-android-jni.zip" .
 
       - name: Extract ASTRYX project
         run: |
@@ -29,7 +38,7 @@ jobs:
           test -f ASTRYX/gradlew
           chmod +x ASTRYX/gradlew
           if [ -f ASTRYX/gradle.properties ]; then
-            sed -i '/android\.aapt2FromMavenOverride=/d' ASTRYX/gradle.properties
+            sed -i '/android\\.aapt2FromMavenOverride=/d' ASTRYX/gradle.properties
           fi
 
       - name: Set up Java
