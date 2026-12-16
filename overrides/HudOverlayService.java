@@ -4,8 +4,10 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
-import android.content.Intent;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -22,39 +24,83 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public final class HudOverlayService extends Service {
     private static final String CHANNEL_ID = "astryx_hud";
     private static final int NOTIFICATION_ID = 7314;
     private static final String PREFS = "astryx_hud";
-    private static final String KEY_CROSSHAIR = "crosshair";
+
     private static final String KEY_TIMER = "session_timer";
+    private static final String KEY_BATTERY = "battery_hud";
+    private static final String KEY_CLOCK = "clock_hud";
+    private static final String KEY_TAG = "astryx_tag";
+    private static final String KEY_LIGHT = "light_theme";
+    private static final String KEY_GOLD = "gold_accent";
+    private static final String KEY_COMPACT = "compact_layout";
+    private static final String KEY_OPACITY = "panel_opacity";
+
+    private static final int ITEM_TOGGLE = 1;
+    private static final int ITEM_UPCOMING = 2;
+    private static final int ITEM_CYCLE = 3;
+    private static final int ITEM_ACTION = 4;
+    private static final int ITEM_INFO = 5;
+
+    private static final String[] TABS = {"HUD", "VISUAL", "MOVE", "APPS", "INFO"};
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams canvasParams;
     private WindowManager.LayoutParams buttonParams;
     private WindowManager.LayoutParams panelParams;
+
     private HudCanvas hudCanvas;
     private FloatingButton floatingButton;
     private ControlPanel controlPanel;
+
     private boolean panelAdded;
-    private boolean showCrosshair;
+    private boolean finishing;
+
     private boolean showTimer;
+    private boolean showBattery;
+    private boolean showClock;
+    private boolean showTag;
+    private boolean lightTheme;
+    private boolean goldAccent;
+    private boolean compactLayout;
+    private int panelOpacity;
+
+    private String selectedTab = "HUD";
+    private int scrollOffset;
+    private int panelWidthDp;
+    private int panelHeightDp;
+
     private long sessionStartedAt;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
             if (hudCanvas != null) hudCanvas.invalidate();
-            if (!isFinishing()) handler.postDelayed(this, 1000L);
+            if (controlPanel != null) controlPanel.invalidate();
+            if (!finishing) handler.postDelayed(this, 1000L);
         }
     };
 
-    private boolean finishing;
+    private static final class Item {
+        final String title;
+        final String subtitle;
+        final int type;
+        final String key;
 
-    private boolean isFinishing() {
-        return finishing;
+        Item(String title, String subtitle, int type, String key) {
+            this.title = title;
+            this.subtitle = subtitle;
+            this.type = type;
+            this.key = key;
+        }
     }
 
     private int dp(float value) {
@@ -77,21 +123,12 @@ public final class HudOverlayService extends Service {
             return START_NOT_STICKY;
         }
 
-        Notification notification = buildNotification();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            );
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
-        }
-
         if (intent != null && "STOP".equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
+
+        startForegroundCompat();
 
         loadSettings();
         if (hudCanvas == null) {
@@ -103,36 +140,68 @@ public final class HudOverlayService extends Service {
         return START_STICKY;
     }
 
+    private void startForegroundCompat() {
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            );
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+    }
+
     public static void setSetting(Context context, String key, boolean enabled) {
-        if (!KEY_CROSSHAIR.equals(key) && !KEY_TIMER.equals(key)) return;
+        if (!KEY_TIMER.equals(key)
+            && !KEY_BATTERY.equals(key)
+            && !KEY_CLOCK.equals(key)
+            && !KEY_TAG.equals(key)) return;
+
         context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(key, enabled)
             .apply();
 
-        if (Settings.canDrawOverlays(context)) {
-            Intent update = new Intent(context, HudOverlayService.class);
-            update.setAction("UPDATE");
-            try {
-                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(update);
-                else context.startService(update);
-            } catch (RuntimeException ignored) {
-                // The saved setting is applied the next time the overlay starts.
-            }
+        refreshRunningService(context);
+    }
+
+    private static void refreshRunningService(Context context) {
+        if (!Settings.canDrawOverlays(context)) return;
+        Intent update = new Intent(context, HudOverlayService.class);
+        update.setAction("UPDATE");
+        try {
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(update);
+            else context.startService(update);
+        } catch (RuntimeException ignored) {
+            // Settings stay saved and are applied the next time the HUD starts.
         }
     }
 
     private void loadSettings() {
-        android.content.SharedPreferences prefs =
-            getSharedPreferences(PREFS, MODE_PRIVATE);
-        showCrosshair = prefs.getBoolean(KEY_CROSSHAIR, true);
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         showTimer = prefs.getBoolean(KEY_TIMER, false);
+        showBattery = prefs.getBoolean(KEY_BATTERY, false);
+        showClock = prefs.getBoolean(KEY_CLOCK, false);
+        showTag = prefs.getBoolean(KEY_TAG, true);
+        lightTheme = prefs.getBoolean(KEY_LIGHT, true);
+        goldAccent = prefs.getBoolean(KEY_GOLD, true);
+        compactLayout = prefs.getBoolean(KEY_COMPACT, false);
+        panelOpacity = prefs.getInt(KEY_OPACITY, 94);
     }
 
     private void saveSettings() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-            .putBoolean(KEY_CROSSHAIR, showCrosshair)
             .putBoolean(KEY_TIMER, showTimer)
+            .putBoolean(KEY_BATTERY, showBattery)
+            .putBoolean(KEY_CLOCK, showClock)
+            .putBoolean(KEY_TAG, showTag)
+            .putBoolean(KEY_LIGHT, lightTheme)
+            .putBoolean(KEY_GOLD, goldAccent)
+            .putBoolean(KEY_COMPACT, compactLayout)
+            .putInt(KEY_OPACITY, panelOpacity)
             .apply();
+
         if (hudCanvas != null) hudCanvas.invalidate();
         if (controlPanel != null) controlPanel.invalidate();
     }
@@ -152,8 +221,8 @@ public final class HudOverlayService extends Service {
             PixelFormat.TRANSLUCENT
         );
         canvasParams.gravity = Gravity.TOP | Gravity.START;
-        // Stay below Android's default obscuring-opacity limit so game touches pass through.
         canvasParams.alpha = 0.75f;
+
         try {
             windowManager.addView(hudCanvas, canvasParams);
         } catch (RuntimeException error) {
@@ -163,17 +232,20 @@ public final class HudOverlayService extends Service {
         }
 
         floatingButton = new FloatingButton();
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
         buttonParams = new WindowManager.LayoutParams(
-            dp(52),
-            dp(52),
+            dp(50),
+            dp(50),
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         );
         buttonParams.gravity = Gravity.TOP | Gravity.START;
-        buttonParams.x = dp(18);
-        buttonParams.y = dp(150);
+        buttonParams.x = Math.max(dp(8), screenWidth - dp(66));
+        buttonParams.y = Math.max(dp(90), screenHeight - dp(190));
+
         try {
             windowManager.addView(floatingButton, buttonParams);
         } catch (RuntimeException error) {
@@ -183,6 +255,9 @@ public final class HudOverlayService extends Service {
 
         handler.removeCallbacks(refreshTask);
         handler.post(refreshTask);
+
+        // Open the complete ClickGUI as soon as the overlay starts.
+        openPanel();
     }
 
     private int overlayWindowType() {
@@ -193,24 +268,33 @@ public final class HudOverlayService extends Service {
 
     private void openPanel() {
         if (panelAdded || finishing) return;
+
         controlPanel = new ControlPanel();
+        float density = getResources().getDisplayMetrics().density;
+        int screenWidthDp = (int) (getResources().getDisplayMetrics().widthPixels / density);
+        int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels / density);
+
+        panelWidthDp = Math.max(260, Math.min(360, screenWidthDp - 20));
+        panelHeightDp = Math.max(250, Math.min(560, screenHeightDp - 40));
+
         panelParams = new WindowManager.LayoutParams(
-            dp(286),
-            dp(224),
+            dp(panelWidthDp),
+            dp(panelHeightDp),
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         );
         panelParams.gravity = Gravity.TOP | Gravity.START;
-        panelParams.x = dp(18);
-        panelParams.y = dp(215);
+        panelParams.x = Math.max(dp(8), dp((screenWidthDp - panelWidthDp) / 2));
+        panelParams.y = Math.max(dp(12), dp((screenHeightDp - panelHeightDp) / 2));
 
         try {
             windowManager.addView(controlPanel, panelParams);
             panelAdded = true;
         } catch (RuntimeException error) {
             controlPanel = null;
+            panelAdded = false;
         }
     }
 
@@ -239,12 +323,29 @@ public final class HudOverlayService extends Service {
         return String.format(Locale.ROOT, "%02d:%02d", minutes, remainder);
     }
 
+    private String batteryText() {
+        try {
+            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) return "Batería --";
+            int level = battery.getIntExtra("level", -1);
+            int scale = battery.getIntExtra("scale", 100);
+            if (level < 0 || scale <= 0) return "Batería --";
+            return "Batería " + Math.round(level * 100f / scale) + "%";
+        } catch (RuntimeException error) {
+            return "Batería --";
+        }
+    }
+
+    private String clockText() {
+        return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+    }
+
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationChannel channel = new NotificationChannel(
             CHANNEL_ID, "ASTRYX HUD", NotificationManager.IMPORTANCE_LOW
         );
-        channel.setDescription("Mantiene activo el HUD visual de ASTRYX sobre Minecraft.");
+        channel.setDescription("Mantiene activo el ClickGUI y HUD visual de ASTRYX.");
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) manager.createNotificationChannel(channel);
     }
@@ -255,8 +356,8 @@ public final class HudOverlayService extends Service {
             : new Notification.Builder(this);
         return builder
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("ASTRYX HUD activo")
-            .setContentText("La mira y el cronómetro se muestran sobre Minecraft.")
+            .setContentTitle("ASTRYX ClickGUI activo")
+            .setContentText("Panel de módulos y elementos visuales sobre Minecraft.")
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .build();
@@ -285,6 +386,15 @@ public final class HudOverlayService extends Service {
         return null;
     }
 
+    private int accent() {
+        return goldAccent ? Color.rgb(205, 164, 55) : Color.rgb(91, 126, 220);
+    }
+
+    private int panelBackground() {
+        int alpha = Math.max(80, Math.min(99, panelOpacity)) * 255 / 100;
+        return Color.argb(alpha, 249, 250, 253);
+    }
+
     private final class HudCanvas extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density = getResources().getDisplayMetrics().density;
@@ -294,54 +404,53 @@ public final class HudOverlayService extends Service {
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
 
+        private void drawPill(Canvas canvas, String text, float left, float top, int accentColor) {
+            paint.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.BOLD
+            ));
+            paint.setTextSize(11f);
+            float textWidth = paint.measureText(text);
+            RectF pill = new RectF(left, top, left + textWidth + 20f, top + 27f);
+            paint.setColor(0xD91B2230);
+            canvas.drawRoundRect(pill, 9f, 9f, paint);
+            paint.setColor(accentColor);
+            canvas.drawCircle(left + 9f, top + 13.5f, 2.5f, paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawText(text, left + 16f, top + 18f, paint);
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.save();
             canvas.scale(density, density);
-            float width = getWidth() / density;
-            float height = getHeight() / density;
 
-            if (showCrosshair) {
-                float cx = width / 2f;
-                float cy = height / 2f;
-                paint.setColor(Color.WHITE);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(2.2f);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setShadowLayer(2.5f, 0f, 0f, Color.BLACK);
-                float gap = 5f;
-                float arm = 8f;
-                canvas.drawLine(cx - gap - arm, cy, cx - gap, cy, paint);
-                canvas.drawLine(cx + gap, cy, cx + gap + arm, cy, paint);
-                canvas.drawLine(cx, cy - gap - arm, cx, cy - gap, paint);
-                canvas.drawLine(cx, cy + gap, cx, cy + gap + arm, paint);
-                paint.clearShadowLayer();
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx, cy, 1.4f, paint);
+            float y = 24f;
+            if (showTag) {
+                drawPill(canvas, "ASTRYX", 14f, y, accent());
+                y += 33f;
             }
-
             if (showTimer) {
-                String timer = "ASTRYX  " + elapsedText();
-                paint.setTextSize(12f);
-                paint.setTypeface(android.graphics.Typeface.create(
-                    "sans-serif-medium", android.graphics.Typeface.BOLD
-                ));
-                float textWidth = paint.measureText(timer);
-                float left = 16f;
-                float top = 82f;
-                RectF pill = new RectF(left, top, left + textWidth + 22f, top + 30f);
-                paint.setColor(0xCC171B28);
-                canvas.drawRoundRect(pill, 10f, 10f, paint);
-                paint.setColor(Color.WHITE);
-                canvas.drawText(timer, left + 11f, top + 19.5f, paint);
+                drawPill(canvas, elapsedText(), 14f, y, 0xFF63C59B);
+                y += 33f;
             }
+            if (showBattery) {
+                drawPill(canvas, batteryText(), 14f, y, 0xFF70B7E8);
+                y += 33f;
+            }
+            if (showClock) {
+                drawPill(canvas, clockText(), 14f, y, 0xFFC1A1E8);
+            }
+
             canvas.restore();
         }
     }
 
     private final class FloatingButton extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float downRawX, downRawY, startX, startY;
+        private float downRawX;
+        private float downRawY;
+        private int startX;
+        private int startY;
         private boolean dragged;
 
         FloatingButton() {
@@ -354,16 +463,18 @@ public final class HudOverlayService extends Service {
             canvas.save();
             canvas.scale(d, d);
             float size = getWidth() / d;
-            paint.setColor(0xE61B2030);
+
+            paint.setColor(lightTheme ? 0xF7FFFFFF : 0xF21A1F2C);
             canvas.drawCircle(size / 2f, size / 2f, size / 2f - 1f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1f);
             paint.setColor(0x99FFFFFF);
             canvas.drawCircle(size / 2f, size / 2f, size / 2f - 1f, paint);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFFFD36B);
+            paint.setColor(accent());
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(25f);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             canvas.drawText("✦", size / 2f, size / 2f + 8f, paint);
             canvas.restore();
         }
@@ -383,14 +494,17 @@ public final class HudOverlayService extends Service {
                     float dy = event.getRawY() - downRawY;
                     if (Math.abs(dx) + Math.abs(dy) > dp(7)) dragged = true;
                     if (dragged) {
-                        buttonParams.x = (int) (startX + dx);
-                        buttonParams.y = (int) (startY + dy);
+                        buttonParams.x = startX + (int) dx;
+                        buttonParams.y = startY + (int) dy;
                         try { windowManager.updateViewLayout(this, buttonParams); }
                         catch (RuntimeException ignored) {}
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (!dragged) openPanel();
+                    if (!dragged) {
+                        if (panelAdded) closePanel();
+                        else openPanel();
+                    }
                     performClick();
                     return true;
             }
@@ -406,121 +520,348 @@ public final class HudOverlayService extends Service {
     private final class ControlPanel extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density = getResources().getDisplayMetrics().density;
-        private float downX, downY, startX, startY;
-        private boolean dragging;
+
+        private float downRawX;
+        private float downRawY;
+        private float downLocalY;
+        private float downLocalX;
+        private int startX;
+        private int startY;
+        private int startScroll;
+        private boolean moved;
+        private boolean movingPanel;
+        private boolean scrolling;
 
         ControlPanel() {
             super(HudOverlayService.this);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        private float widthDp() {
+            return getWidth() / density;
+        }
+
+        private float heightDp() {
+            return getHeight() / density;
+        }
+
+        private float contentTop() {
+            return 116f;
+        }
+
+        private float contentBottom() {
+            return heightDp() - 34f;
+        }
+
+        private float rowHeight() {
+            return compactLayout ? 53f : 62f;
+        }
+
+        private List<Item> itemsForTab() {
+            List<Item> items = new ArrayList<>();
+
+            if ("HUD".equals(selectedTab)) {
+                items.add(new Item("Session Timer", "Tiempo desde que activaste ASTRYX", ITEM_TOGGLE, KEY_TIMER));
+                items.add(new Item("Battery HUD", "Porcentaje real de batería del teléfono", ITEM_TOGGLE, KEY_BATTERY));
+                items.add(new Item("Clock", "Hora local en pantalla", ITEM_TOGGLE, KEY_CLOCK));
+                items.add(new Item("ASTRYX Tag", "Identificador visual del cliente", ITEM_TOGGLE, KEY_TAG));
+                items.add(new Item("FPS Counter", "Necesita datos de renderizado de Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("CPS Counter", "No puede leer los toques del juego desde esta capa", ITEM_UPCOMING, null));
+                items.add(new Item("Armor HUD", "Pendiente de una fuente compatible del juego", ITEM_UPCOMING, null));
+                items.add(new Item("Keystrokes", "Pendiente de integración compatible", ITEM_UPCOMING, null));
+                items.add(new Item("Item Counter", "Pendiente de datos del inventario", ITEM_UPCOMING, null));
+                items.add(new Item("Tab List", "Pendiente de datos de jugadores de Bedrock", ITEM_UPCOMING, null));
+            } else if ("VISUAL".equals(selectedTab)) {
+                items.add(new Item("Light Theme", "Fondo claro para la interfaz de ASTRYX", ITEM_TOGGLE, KEY_LIGHT));
+                items.add(new Item("Gold Accent", "Alternar acento dorado y azul", ITEM_TOGGLE, KEY_GOLD));
+                items.add(new Item("Compact Layout", "Reducir el alto de las tarjetas", ITEM_TOGGLE, KEY_COMPACT));
+                items.add(new Item("Panel Opacity", "Toca para cambiar la transparencia", ITEM_CYCLE, KEY_OPACITY));
+                items.add(new Item("Block Outline", "Necesita integración con el renderizador", ITEM_UPCOMING, null));
+                items.add(new Item("Glint Editor", "Necesita compatibilidad con recursos del juego", ITEM_UPCOMING, null));
+                items.add(new Item("Motion Blur", "No disponible en la capa externa", ITEM_UPCOMING, null));
+            } else if ("MOVE".equals(selectedTab)) {
+                items.add(new Item("Zoom", "Control de cámara de Minecraft no conectado", ITEM_UPCOMING, null));
+                items.add(new Item("Freelook", "Control de cámara de Minecraft no conectado", ITEM_UPCOMING, null));
+                items.add(new Item("Auto Sprint", "No disponible desde una ventana superpuesta", ITEM_UPCOMING, null));
+                items.add(new Item("Movement Controls", "Los controles táctiles del juego se conservan", ITEM_INFO, null));
+            } else if ("APPS".equals(selectedTab)) {
+                items.add(new Item("Open ASTRYX Launcher", "Volver a la aplicación de configuración", ITEM_ACTION, "launch"));
+                items.add(new Item("Close ClickGUI", "Ocultar el panel; el botón ✦ seguirá disponible", ITEM_ACTION, "close"));
+                items.add(new Item("Stop HUD", "Detener por completo la superposición", ITEM_ACTION, "stop"));
+                items.add(new Item("Minecraft Resources", "Importa .mcpack desde la aplicación ASTRYX", ITEM_INFO, null));
+            } else {
+                items.add(new Item("ASTRYX", "Cliente visual para Minecraft Bedrock Android", ITEM_INFO, null));
+                items.add(new Item("made Afterdarkz1", "Creador", ITEM_INFO, null));
+                items.add(new Item("@afterdarkz11", "TikTok", ITEM_INFO, null));
+                items.add(new Item("Overlay Version", "0.2.0 · Android", ITEM_INFO, null));
+                items.add(new Item("Game Integration", "HUD externo; sin lectura de memoria del juego", ITEM_INFO, null));
+            }
+            return items;
+        }
+
+        private boolean itemEnabled(String key) {
+            if (KEY_TIMER.equals(key)) return showTimer;
+            if (KEY_BATTERY.equals(key)) return showBattery;
+            if (KEY_CLOCK.equals(key)) return showClock;
+            if (KEY_TAG.equals(key)) return showTag;
+            if (KEY_LIGHT.equals(key)) return lightTheme;
+            if (KEY_GOLD.equals(key)) return goldAccent;
+            if (KEY_COMPACT.equals(key)) return compactLayout;
+            return false;
+        }
+
+        private void drawText(Canvas canvas, String value, float x, float y, float size,
+                              int color, boolean bold, Paint.Align align) {
+            paint.setColor(color);
+            paint.setTextSize(size);
+            paint.setTextAlign(align);
+            paint.setTypeface(android.graphics.Typeface.create(
+                "sans-serif", bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL
+            ));
+            paint.clearShadowLayer();
+            canvas.drawText(value, x, y, paint);
+        }
+
+        private int colorText() {
+            return lightTheme ? Color.rgb(39, 45, 57) : Color.rgb(240, 243, 249);
+        }
+
+        private int colorMuted() {
+            return lightTheme ? Color.rgb(125, 133, 147) : Color.rgb(171, 181, 199);
+        }
+
+        private void drawToggle(Canvas canvas, float x, float centerY, boolean enabled) {
+            float right = widthDp() - 17f;
+            RectF chip = new RectF(right - 47f, centerY - 11f, right, centerY + 11f);
+            paint.setColor(enabled ? accent() : (lightTheme ? 0xFFD9DEE8 : 0xFF4A5262));
+            canvas.drawRoundRect(chip, 11f, 11f, paint);
+            drawText(canvas, enabled ? "ON" : "OFF", chip.centerX(), centerY + 3.5f,
+                9f, Color.WHITE, true, Paint.Align.CENTER);
+            paint.setTextAlign(Paint.Align.LEFT);
+        }
+
+        private void drawItem(Canvas canvas, Item item, float top, int index) {
+            float h = rowHeight();
+            float left = 10f;
+            float right = widthDp() - 10f;
+            RectF row = new RectF(left, top + 3f, right, top + h - 3f);
+
+            int bg = lightTheme ? (index % 2 == 0 ? 0xFFFFFFFF : 0xFFF7F8FB) : 0xFF252D3D;
+            paint.setColor(bg);
+            canvas.drawRoundRect(row, 12f, 12f, paint);
+
+            drawText(canvas, item.title, 20f, top + h * 0.43f, 12f,
+                colorText(), true, Paint.Align.LEFT);
+            drawText(canvas, item.subtitle, 20f, top + h * 0.70f, 9f,
+                colorMuted(), false, Paint.Align.LEFT);
+
+            if (item.type == ITEM_TOGGLE) {
+                drawToggle(canvas, 0f, top + h / 2f, itemEnabled(item.key));
+            } else if (item.type == ITEM_UPCOMING) {
+                RectF chip = new RectF(widthDp() - 70f, top + h / 2f - 10f,
+                    widthDp() - 18f, top + h / 2f + 10f);
+                paint.setColor(lightTheme ? 0xFFE9ECF2 : 0xFF3D4658);
+                canvas.drawRoundRect(chip, 9f, 9f, paint);
+                drawText(canvas, "SOON", chip.centerX(), chip.centerY() + 3f,
+                    8f, colorMuted(), true, Paint.Align.CENTER);
+            } else if (item.type == ITEM_CYCLE) {
+                String value = panelOpacity + "%";
+                RectF chip = new RectF(widthDp() - 67f, top + h / 2f - 11f,
+                    widthDp() - 18f, top + h / 2f + 11f);
+                paint.setColor(accent());
+                canvas.drawRoundRect(chip, 10f, 10f, paint);
+                drawText(canvas, value, chip.centerX(), chip.centerY() + 3.5f,
+                    9f, Color.WHITE, true, Paint.Align.CENTER);
+            } else if (item.type == ITEM_ACTION) {
+                drawText(canvas, "›", widthDp() - 25f, top + h / 2f + 5f,
+                    20f, accent(), true, Paint.Align.CENTER);
+            } else if (item.type == ITEM_INFO) {
+                paint.setColor(accent());
+                canvas.drawCircle(widthDp() - 25f, top + h / 2f, 3f, paint);
+            }
+        }
+
+        private void drawTabs(Canvas canvas) {
+            float width = widthDp();
+            float tabWidth = (width - 20f) / TABS.length;
+            for (int i = 0; i < TABS.length; i++) {
+                float left = 10f + i * tabWidth;
+                RectF tab = new RectF(left + 2f, 69f, left + tabWidth - 2f, 105f);
+                boolean selected = TABS[i].equals(selectedTab);
+                paint.setColor(selected
+                    ? (lightTheme ? 0xFFE9EDF6 : 0xFF38445A)
+                    : Color.TRANSPARENT);
+                canvas.drawRoundRect(tab, 9f, 9f, paint);
+                drawText(canvas, TABS[i], tab.centerX(), 91f, 9f,
+                    selected ? accent() : colorMuted(), true, Paint.Align.CENTER);
+            }
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.save();
             canvas.scale(density, density);
-            float width = getWidth() / density;
-            float height = getHeight() / density;
 
-            paint.setColor(0xF21A1F2C);
-            canvas.drawRoundRect(new RectF(0, 0, width, height), 20f, 20f, paint);
+            float width = widthDp();
+            float height = heightDp();
+
+            paint.setColor(0x33000000);
+            canvas.drawRoundRect(new RectF(2f, 4f, width - 1f, height - 1f),
+                20f, 20f, paint);
+
+            paint.setColor(panelBackground());
+            canvas.drawRoundRect(new RectF(0f, 0f, width - 3f, height - 4f),
+                20f, 20f, paint);
+
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1f);
-            paint.setColor(0x55FFFFFF);
-            canvas.drawRoundRect(new RectF(0.5f, 0.5f, width - 0.5f, height - 0.5f), 20f, 20f, paint);
+            paint.setColor(lightTheme ? 0xFFE3E7EF : 0xFF485266);
+            canvas.drawRoundRect(new RectF(0.5f, 0.5f, width - 3.5f, height - 4.5f),
+                20f, 20f, paint);
             paint.setStyle(Paint.Style.FILL);
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-            paint.setTextSize(17f);
-            paint.setColor(Color.WHITE);
-            canvas.drawText("✦  ASTRYX HUD", 16f, 27f, paint);
-            paint.setTextAlign(Paint.Align.RIGHT);
-            paint.setTextSize(20f);
-            paint.setColor(0xFFB9C0CE);
-            canvas.drawText("×", width - 16f, 27f, paint);
-            paint.setTextAlign(Paint.Align.LEFT);
-            paint.setTextSize(10f);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-            paint.setColor(0xFFAEB6C7);
-            canvas.drawText("Mueve el encabezado para recolocar", 16f, 45f, paint);
+            paint.setColor(accent());
+            canvas.drawRoundRect(new RectF(14f, 13f, 18f, 43f), 2f, 2f, paint);
 
-            drawToggle(canvas, 62f, "Crosshair", "Mira centrada", showCrosshair);
-            drawToggle(canvas, 116f, "Session Timer", "Tiempo de esta sesión", showTimer);
+            drawText(canvas, "✦  ASTRYX", 27f, 29f, 18f,
+                colorText(), true, Paint.Align.LEFT);
+            drawText(canvas, "BEDROCK CLICKGUI", 28f, 45f, 8f,
+                colorMuted(), true, Paint.Align.LEFT);
 
-            RectF stop = new RectF(14f, 174f, width - 14f, 211f);
-            paint.setColor(0x33FF7777);
-            canvas.drawRoundRect(stop, 10f, 10f, paint);
-            paint.setTextSize(11f);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setColor(0xFFFFA5A5);
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("DETENER HUD", width / 2f, 197f, paint);
-            paint.setTextAlign(Paint.Align.LEFT);
+            drawText(canvas, "×", width - 22f, 31f, 23f,
+                colorMuted(), false, Paint.Align.CENTER);
+
+            drawTabs(canvas);
+
+            paint.setColor(lightTheme ? 0xFFE8EBF1 : 0xFF414B5E);
+            canvas.drawRect(12f, 110f, width - 14f, 111f, paint);
+
+            List<Item> items = itemsForTab();
+            float top = contentTop();
+            float bottom = contentBottom();
+            float rowH = rowHeight();
+            float viewportHeight = Math.max(0f, bottom - top);
+            float totalHeight = items.size() * rowH;
+            int maxScroll = Math.max(0, (int) (totalHeight - viewportHeight));
+            scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
+
+            canvas.save();
+            canvas.clipRect(0f, top, width, bottom);
+            for (int i = 0; i < items.size(); i++) {
+                float itemTop = top + i * rowH - scrollOffset;
+                if (itemTop + rowH < top || itemTop > bottom) continue;
+                drawItem(canvas, items.get(i), itemTop, i);
+            }
+            canvas.restore();
+
+            if (totalHeight > viewportHeight && viewportHeight > 0f) {
+                float trackX = width - 5f;
+                float thumbHeight = Math.max(24f, viewportHeight * viewportHeight / totalHeight);
+                float thumbTop = top + (viewportHeight - thumbHeight)
+                    * (scrollOffset / (float) Math.max(1, maxScroll));
+                paint.setColor(lightTheme ? 0xFFE0E4EC : 0xFF404B5E);
+                canvas.drawRoundRect(new RectF(trackX, top, trackX + 2f, bottom),
+                    1f, 1f, paint);
+                paint.setColor(accent());
+                canvas.drawRoundRect(new RectF(trackX, thumbTop, trackX + 2f,
+                    thumbTop + thumbHeight), 1f, 1f, paint);
+            }
+
+            paint.setColor(lightTheme ? 0xFFE8EBF1 : 0xFF414B5E);
+            canvas.drawRect(12f, height - 29f, width - 14f, height - 28f, paint);
+            drawText(canvas, "Arrastra el encabezado · ✦ para abrir/cerrar",
+                width / 2f, height - 12f, 8f, colorMuted(), false, Paint.Align.CENTER);
+
             canvas.restore();
         }
 
-        private void drawToggle(Canvas canvas, float top, String title, String subtitle, boolean enabled) {
-            float width = getWidth() / density;
-            RectF row = new RectF(12f, top, width - 12f, top + 46f);
-            paint.setColor(0xFF282F40);
-            canvas.drawRoundRect(row, 10f, 10f, paint);
-
-            paint.setTextAlign(Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setTextSize(12f);
-            paint.setColor(Color.WHITE);
-            canvas.drawText(title, 23f, top + 18f, paint);
-
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-            paint.setTextSize(9f);
-            paint.setColor(0xFFAEB6C7);
-            canvas.drawText(subtitle, 23f, top + 33f, paint);
-
-            RectF chip = new RectF(width - 61f, top + 12f, width - 22f, top + 34f);
-            paint.setColor(enabled ? 0xFF3F9C79 : 0xFF626B7D);
-            canvas.drawRoundRect(chip, 11f, 11f, paint);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(9f);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setColor(Color.WHITE);
-            canvas.drawText(enabled ? "ON" : "OFF", width - 41.5f, top + 26.5f, paint);
-            paint.setTextAlign(Paint.Align.LEFT);
+        private void toggleItem(Item item) {
+            if (item.type == ITEM_TOGGLE) {
+                boolean value = !itemEnabled(item.key);
+                if (KEY_TIMER.equals(item.key)) showTimer = value;
+                else if (KEY_BATTERY.equals(item.key)) showBattery = value;
+                else if (KEY_CLOCK.equals(item.key)) showClock = value;
+                else if (KEY_TAG.equals(item.key)) showTag = value;
+                else if (KEY_LIGHT.equals(item.key)) lightTheme = value;
+                else if (KEY_GOLD.equals(item.key)) goldAccent = value;
+                else if (KEY_COMPACT.equals(item.key)) compactLayout = value;
+                saveSettings();
+            } else if (item.type == ITEM_CYCLE && KEY_OPACITY.equals(item.key)) {
+                panelOpacity = panelOpacity <= 85 ? 92 : panelOpacity <= 92 ? 98 : 85;
+                saveSettings();
+            } else if (item.type == ITEM_ACTION) {
+                if ("launch".equals(item.key)) {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        try { startActivity(launch); } catch (RuntimeException ignored) {}
+                    }
+                } else if ("close".equals(item.key)) {
+                    closePanel();
+                } else if ("stop".equals(item.key)) {
+                    stopOverlay();
+                }
+            }
+            invalidate();
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             float x = event.getX() / density;
             float y = event.getY() / density;
+
             switch (event.getAction()) {
                 case MotionEvent.ACTION_DOWN:
-                    downX = event.getRawX();
-                    downY = event.getRawY();
+                    downRawX = event.getRawX();
+                    downRawY = event.getRawY();
+                    downLocalX = x;
+                    downLocalY = y;
                     startX = panelParams.x;
                     startY = panelParams.y;
-                    dragging = false;
+                    startScroll = scrollOffset;
+                    moved = false;
+                    movingPanel = y < 58f && x < widthDp() - 48f;
+                    scrolling = y >= contentTop() && y < contentBottom();
                     return true;
+
                 case MotionEvent.ACTION_MOVE:
-                    if (y < 53f) {
-                        float dx = event.getRawX() - downX;
-                        float dy = event.getRawY() - downY;
-                        if (Math.abs(dx) + Math.abs(dy) > dp(5)) dragging = true;
-                        if (dragging) {
-                            panelParams.x = (int) (startX + dx);
-                            panelParams.y = (int) (startY + dy);
+                    float dx = event.getRawX() - downRawX;
+                    float dy = event.getRawY() - downRawY;
+
+                    if (movingPanel) {
+                        if (Math.abs(dx) + Math.abs(dy) > dp(6)) moved = true;
+                        if (moved) {
+                            panelParams.x = startX + (int) dx;
+                            panelParams.y = startY + (int) dy;
                             try { windowManager.updateViewLayout(this, panelParams); }
                             catch (RuntimeException ignored) {}
                         }
+                    } else if (scrolling) {
+                        if (Math.abs(dy) > dp(6)) moved = true;
+                        if (moved) {
+                            scrollOffset = startScroll + (int) ((downRawY - event.getRawY()) / density);
+                            invalidate();
+                        }
                     }
                     return true;
+
                 case MotionEvent.ACTION_UP:
-                    if (!dragging) {
-                        if (y < 52f && x > (getWidth() / density) - 55f) {
+                    if (!moved) {
+                        if (y < 58f && x >= widthDp() - 48f) {
                             closePanel();
-                        } else if (y >= 62f && y < 111f) {
-                            showCrosshair = !showCrosshair;
-                            saveSettings();
-                        } else if (y >= 116f && y < 166f) {
-                            showTimer = !showTimer;
-                            saveSettings();
-                        } else if (y >= 174f) {
-                            stopOverlay();
+                        } else if (y >= 67f && y <= 108f) {
+                            float tabWidth = (widthDp() - 20f) / TABS.length;
+                            int index = (int) ((x - 10f) / tabWidth);
+                            if (index >= 0 && index < TABS.length) {
+                                selectedTab = TABS[index];
+                                scrollOffset = 0;
+                                invalidate();
+                            }
+                        } else if (y >= contentTop() && y < contentBottom()) {
+                            List<Item> items = itemsForTab();
+                            int index = (int) ((y - contentTop() + scrollOffset) / rowHeight());
+                            if (index >= 0 && index < items.size()) {
+                                toggleItem(items.get(index));
+                            }
                         }
                     }
                     performClick();
