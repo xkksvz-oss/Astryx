@@ -637,15 +637,16 @@ public class MainActivity extends Activity {
         boolean initial = prefs.getBoolean("module:" + name, nativeModuleEnabled(index));
         toggle.setChecked(initial);
         nativeSetModuleEnabled(name, initial);
-        toggle.setEnabled(false);
-        toggle.setAlpha(0.45f);
+        toggle.setEnabled(true);
+        toggle.setAlpha(1f);
+        toggle.setContentDescription("Guardar preferencia de " + name + ". La función dentro de Bedrock todavía requiere integración nativa.");
 
         toggle.setOnCheckedChangeListener((button, checked) -> {
             nativeSetModuleEnabled(name, checked);
             prefs.edit().putBoolean("module:" + name, checked).apply();
             Toast.makeText(
                 this,
-                name + (checked ? " activado" : " desactivado"),
+                name + (checked ? " guardado como activado" : " guardado como desactivado") + " · la función dentro de Bedrock aún no está integrada",
                 Toast.LENGTH_SHORT
             ).show();
         });
