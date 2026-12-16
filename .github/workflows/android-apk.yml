@@ -43,10 +43,18 @@ jobs:
 
       - name: Inspect Android source layout
         run: |
-          echo "=== PROJECT FILES ==="
-          find ASTRYX/android/app/src/main -type f | sort || true
-          echo "=== JAVA / KOTLIN / XML / C++ FILES ==="
-          find ASTRYX -type f \\( -name "*.java" -o -name "*.kt" -o -name "*.xml" -o -name "*.cpp" -o -name "*.h" -o -name "*.hpp" \\) | sort || true
+          echo "=== RESOURCE FILES ==="
+          find ASTRYX/android/app/src/main/res -type f | sort || true
+          echo "=== MAIN ACTIVITY ==="
+          cat ASTRYX/android/app/src/main/java/com/afterdarkz/astrx/MainActivity.java
+          echo "=== NATIVE BRIDGE ==="
+          cat ASTRYX/android/app/src/main/cpp/native_bridge.cpp
+          echo "=== MANIFEST ==="
+          cat ASTRYX/android/app/src/main/AndroidManifest.xml
+          echo "=== CMAKE ==="
+          cat ASTRYX/android/app/src/main/cpp/CMakeLists.txt
+          echo "=== GRADLE APP ==="
+          cat ASTRYX/android/app/build.gradle
 
       - name: Set up Java
         uses: actions/setup-java@v4
