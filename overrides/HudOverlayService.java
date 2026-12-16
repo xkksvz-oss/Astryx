@@ -39,8 +39,6 @@ public final class HudOverlayService extends Service {
     private static final String KEY_BATTERY = "battery_hud";
     private static final String KEY_CLOCK = "clock_hud";
     private static final String KEY_TAG = "astryx_tag";
-    private static final String KEY_LIGHT = "light_theme";
-    private static final String KEY_GOLD = "gold_accent";
     private static final String KEY_COMPACT = "compact_layout";
     private static final String KEY_OPACITY = "panel_opacity";
 
@@ -68,8 +66,6 @@ public final class HudOverlayService extends Service {
     private boolean showBattery;
     private boolean showClock;
     private boolean showTag;
-    private boolean lightTheme;
-    private boolean goldAccent;
     private boolean compactLayout;
     private int panelOpacity;
 
@@ -184,9 +180,7 @@ public final class HudOverlayService extends Service {
         showBattery = prefs.getBoolean(KEY_BATTERY, false);
         showClock = prefs.getBoolean(KEY_CLOCK, false);
         showTag = prefs.getBoolean(KEY_TAG, true);
-        lightTheme = prefs.getBoolean(KEY_LIGHT, true);
-        goldAccent = prefs.getBoolean(KEY_GOLD, true);
-        compactLayout = prefs.getBoolean(KEY_COMPACT, false);
+        compactLayout = prefs.getBoolean(KEY_COMPACT, true);
         panelOpacity = prefs.getInt(KEY_OPACITY, 94);
     }
 
@@ -196,8 +190,6 @@ public final class HudOverlayService extends Service {
             .putBoolean(KEY_BATTERY, showBattery)
             .putBoolean(KEY_CLOCK, showClock)
             .putBoolean(KEY_TAG, showTag)
-            .putBoolean(KEY_LIGHT, lightTheme)
-            .putBoolean(KEY_GOLD, goldAccent)
             .putBoolean(KEY_COMPACT, compactLayout)
             .putInt(KEY_OPACITY, panelOpacity)
             .apply();
@@ -274,8 +266,9 @@ public final class HudOverlayService extends Service {
         int screenWidthDp = (int) (getResources().getDisplayMetrics().widthPixels / density);
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels / density);
 
-        panelWidthDp = Math.max(260, Math.min(360, screenWidthDp - 20));
-        panelHeightDp = Math.max(250, Math.min(560, screenHeightDp - 40));
+        // Compact, mobile-first ClickGUI dimensions (approximately 300 x 400 dp).
+        panelWidthDp = Math.max(260, Math.min(310, screenWidthDp - 24));
+        panelHeightDp = Math.max(320, Math.min(420, screenHeightDp - 80));
 
         panelParams = new WindowManager.LayoutParams(
             dp(panelWidthDp),
@@ -387,7 +380,7 @@ public final class HudOverlayService extends Service {
     }
 
     private int accent() {
-        return goldAccent ? Color.rgb(205, 164, 55) : Color.rgb(91, 126, 220);
+        return Color.rgb(205, 164, 55);
     }
 
     private int panelBackground() {
@@ -464,7 +457,7 @@ public final class HudOverlayService extends Service {
             canvas.scale(d, d);
             float size = getWidth() / d;
 
-            paint.setColor(lightTheme ? 0xF7FFFFFF : 0xF21A1F2C);
+            paint.setColor(0xF7FFFFFF);
             canvas.drawCircle(size / 2f, size / 2f, size / 2f - 1f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1f);
@@ -554,7 +547,7 @@ public final class HudOverlayService extends Service {
         }
 
         private float rowHeight() {
-            return compactLayout ? 53f : 62f;
+            return compactLayout ? 50f : 57f;
         }
 
         private List<Item> itemsForTab() {
@@ -565,16 +558,14 @@ public final class HudOverlayService extends Service {
                 items.add(new Item("Battery HUD", "Porcentaje real de batería del teléfono", ITEM_TOGGLE, KEY_BATTERY));
                 items.add(new Item("Clock", "Hora local en pantalla", ITEM_TOGGLE, KEY_CLOCK));
                 items.add(new Item("ASTRYX Tag", "Identificador visual del cliente", ITEM_TOGGLE, KEY_TAG));
-                items.add(new Item("FPS Counter", "Necesita datos de renderizado de Bedrock", ITEM_UPCOMING, null));
-                items.add(new Item("CPS Counter", "No puede leer los toques del juego desde esta capa", ITEM_UPCOMING, null));
-                items.add(new Item("Armor HUD", "Pendiente de una fuente compatible del juego", ITEM_UPCOMING, null));
-                items.add(new Item("Keystrokes", "Pendiente de integración compatible", ITEM_UPCOMING, null));
-                items.add(new Item("Item Counter", "Pendiente de datos del inventario", ITEM_UPCOMING, null));
-                items.add(new Item("Tab List", "Pendiente de datos de jugadores de Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("FPS Counter", "Requiere integración nativa con Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("CPS Counter", "Requiere eventos de entrada del juego", ITEM_UPCOMING, null));
+                items.add(new Item("Armor HUD", "Requiere acceso autorizado al inventario", ITEM_UPCOMING, null));
+                items.add(new Item("Keystrokes", "Requiere eventos de controles de Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("Item Counter", "Requiere datos de inventario de Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("Tab List", "Requiere fuente autorizada de jugadores", ITEM_UPCOMING, null));
             } else if ("VISUAL".equals(selectedTab)) {
-                items.add(new Item("Light Theme", "Fondo claro para la interfaz de ASTRYX", ITEM_TOGGLE, KEY_LIGHT));
-                items.add(new Item("Gold Accent", "Alternar acento dorado y azul", ITEM_TOGGLE, KEY_GOLD));
-                items.add(new Item("Compact Layout", "Reducir el alto de las tarjetas", ITEM_TOGGLE, KEY_COMPACT));
+                items.add(new Item("Compact Layout", "Diseño compacto para móvil", ITEM_TOGGLE, KEY_COMPACT));
                 items.add(new Item("Panel Opacity", "Toca para cambiar la transparencia", ITEM_CYCLE, KEY_OPACITY));
                 items.add(new Item("Block Outline", "Necesita integración con el renderizador", ITEM_UPCOMING, null));
                 items.add(new Item("Glint Editor", "Necesita compatibilidad con recursos del juego", ITEM_UPCOMING, null));
@@ -604,8 +595,6 @@ public final class HudOverlayService extends Service {
             if (KEY_BATTERY.equals(key)) return showBattery;
             if (KEY_CLOCK.equals(key)) return showClock;
             if (KEY_TAG.equals(key)) return showTag;
-            if (KEY_LIGHT.equals(key)) return lightTheme;
-            if (KEY_GOLD.equals(key)) return goldAccent;
             if (KEY_COMPACT.equals(key)) return compactLayout;
             return false;
         }
@@ -623,11 +612,11 @@ public final class HudOverlayService extends Service {
         }
 
         private int colorText() {
-            return lightTheme ? Color.rgb(39, 45, 57) : Color.rgb(240, 243, 249);
+            return Color.rgb(39, 45, 57);
         }
 
         private int colorMuted() {
-            return lightTheme ? Color.rgb(125, 133, 147) : Color.rgb(171, 181, 199);
+            return Color.rgb(125, 133, 147);
         }
 
         private void drawToggle(Canvas canvas, float x, float centerY, boolean enabled) {
@@ -646,7 +635,7 @@ public final class HudOverlayService extends Service {
             float right = widthDp() - 10f;
             RectF row = new RectF(left, top + 3f, right, top + h - 3f);
 
-            int bg = lightTheme ? (index % 2 == 0 ? 0xFFFFFFFF : 0xFFF7F8FB) : 0xFF252D3D;
+            int bg = index % 2 == 0 ? 0xFFFFFFFF : 0xFFF7F8FB;
             paint.setColor(bg);
             canvas.drawRoundRect(row, 12f, 12f, paint);
 
@@ -660,7 +649,7 @@ public final class HudOverlayService extends Service {
             } else if (item.type == ITEM_UPCOMING) {
                 RectF chip = new RectF(widthDp() - 70f, top + h / 2f - 10f,
                     widthDp() - 18f, top + h / 2f + 10f);
-                paint.setColor(lightTheme ? 0xFFE9ECF2 : 0xFF3D4658);
+                paint.setColor(0xFFE9ECF2);
                 canvas.drawRoundRect(chip, 9f, 9f, paint);
                 drawText(canvas, "SOON", chip.centerX(), chip.centerY() + 3f,
                     8f, colorMuted(), true, Paint.Align.CENTER);
@@ -715,7 +704,7 @@ public final class HudOverlayService extends Service {
 
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1f);
-            paint.setColor(lightTheme ? 0xFFE3E7EF : 0xFF485266);
+            paint.setColor(0xFFE3E7EF);
             canvas.drawRoundRect(new RectF(0.5f, 0.5f, width - 3.5f, height - 4.5f),
                 20f, 20f, paint);
             paint.setStyle(Paint.Style.FILL);
@@ -733,7 +722,7 @@ public final class HudOverlayService extends Service {
 
             drawTabs(canvas);
 
-            paint.setColor(lightTheme ? 0xFFE8EBF1 : 0xFF414B5E);
+            paint.setColor(0xFFE8EBF1);
             canvas.drawRect(12f, 110f, width - 14f, 111f, paint);
 
             List<Item> items = itemsForTab();
@@ -759,7 +748,7 @@ public final class HudOverlayService extends Service {
                 float thumbHeight = Math.max(24f, viewportHeight * viewportHeight / totalHeight);
                 float thumbTop = top + (viewportHeight - thumbHeight)
                     * (scrollOffset / (float) Math.max(1, maxScroll));
-                paint.setColor(lightTheme ? 0xFFE0E4EC : 0xFF404B5E);
+                paint.setColor(0xFFE0E4EC);
                 canvas.drawRoundRect(new RectF(trackX, top, trackX + 2f, bottom),
                     1f, 1f, paint);
                 paint.setColor(accent());
@@ -767,7 +756,7 @@ public final class HudOverlayService extends Service {
                     thumbTop + thumbHeight), 1f, 1f, paint);
             }
 
-            paint.setColor(lightTheme ? 0xFFE8EBF1 : 0xFF414B5E);
+            paint.setColor(0xFFE8EBF1);
             canvas.drawRect(12f, height - 29f, width - 14f, height - 28f, paint);
             drawText(canvas, "Arrastra el encabezado · ✦ para abrir/cerrar",
                 width / 2f, height - 12f, 8f, colorMuted(), false, Paint.Align.CENTER);
