@@ -23,6 +23,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -379,6 +380,52 @@ public final class HudOverlayService extends Service {
         return null;
     }
 
+    private void saveHudProfile() {
+        SharedPreferences current = getSharedPreferences(PREFS, MODE_PRIVATE);
+        SharedPreferences.Editor profile = getSharedPreferences("astryx_hud_profile", MODE_PRIVATE).edit();
+        profile.putBoolean(KEY_TIMER, current.getBoolean(KEY_TIMER, false));
+        profile.putBoolean(KEY_BATTERY, current.getBoolean(KEY_BATTERY, false));
+        profile.putBoolean(KEY_CLOCK, current.getBoolean(KEY_CLOCK, false));
+        profile.putBoolean(KEY_TAG, current.getBoolean(KEY_TAG, true));
+        profile.putBoolean(KEY_COMPACT, current.getBoolean(KEY_COMPACT, true));
+        profile.putInt(KEY_OPACITY, current.getInt(KEY_OPACITY, 94));
+        profile.putBoolean("saved", true);
+        profile.apply();
+        Toast.makeText(this, "Perfil HUD guardado.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void loadHudProfile() {
+        SharedPreferences profile = getSharedPreferences("astryx_hud_profile", MODE_PRIVATE);
+        if (!profile.getBoolean("saved", false)) {
+            Toast.makeText(this, "Todavía no hay un perfil guardado.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        SharedPreferences.Editor current = getSharedPreferences(PREFS, MODE_PRIVATE).edit();
+        current.putBoolean(KEY_TIMER, profile.getBoolean(KEY_TIMER, false));
+        current.putBoolean(KEY_BATTERY, profile.getBoolean(KEY_BATTERY, false));
+        current.putBoolean(KEY_CLOCK, profile.getBoolean(KEY_CLOCK, false));
+        current.putBoolean(KEY_TAG, profile.getBoolean(KEY_TAG, true));
+        current.putBoolean(KEY_COMPACT, profile.getBoolean(KEY_COMPACT, true));
+        current.putInt(KEY_OPACITY, profile.getInt(KEY_OPACITY, 94));
+        current.apply();
+        loadSettings();
+        saveSettings();
+        Toast.makeText(this, "Perfil HUD restaurado.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void resetHudProfile() {
+        showTimer = false;
+        showBattery = false;
+        showClock = false;
+        showTag = true;
+        compactLayout = true;
+        panelOpacity = 94;
+        saveSettings();
+        selectedTab = "HUD";
+        scrollOffset = 0;
+        Toast.makeText(this, "Ajustes HUD restablecidos.", Toast.LENGTH_SHORT).show();
+    }
+
     private int accent() {
         return Color.rgb(205, 164, 55);
     }
@@ -576,10 +623,12 @@ public final class HudOverlayService extends Service {
                 items.add(new Item("Auto Sprint", "No disponible desde una ventana superpuesta", ITEM_UPCOMING, null));
                 items.add(new Item("Movement Controls", "Los controles táctiles del juego se conservan", ITEM_INFO, null));
             } else if ("APPS".equals(selectedTab)) {
+                items.add(new Item("Save HUD Profile", "Guardar widgets y preferencias actuales", ITEM_ACTION, "save_profile"));
+                items.add(new Item("Load HUD Profile", "Restaurar tu perfil guardado", ITEM_ACTION, "load_profile"));
+                items.add(new Item("Reset HUD Settings", "Restablecer los ajustes visuales", ITEM_ACTION, "reset_profile"));
                 items.add(new Item("Open ASTRYX Launcher", "Volver a la aplicación de configuración", ITEM_ACTION, "launch"));
                 items.add(new Item("Close ClickGUI", "Ocultar el panel; el botón ✦ seguirá disponible", ITEM_ACTION, "close"));
                 items.add(new Item("Stop HUD", "Detener por completo la superposición", ITEM_ACTION, "stop"));
-                items.add(new Item("Minecraft Resources", "Importa .mcpack desde la aplicación ASTRYX", ITEM_INFO, null));
             } else {
                 items.add(new Item("ASTRYX", "Cliente visual para Minecraft Bedrock Android", ITEM_INFO, null));
                 items.add(new Item("made Afterdarkz1", "Creador", ITEM_INFO, null));
@@ -785,6 +834,12 @@ public final class HudOverlayService extends Service {
                     closePanel();
                 } else if ("stop".equals(item.key)) {
                     stopOverlay();
+                } else if ("save_profile".equals(item.key)) {
+                    saveHudProfile();
+                } else if ("load_profile".equals(item.key)) {
+                    loadHudProfile();
+                } else if ("reset_profile".equals(item.key)) {
+                    resetHudProfile();
                 }
             }
             invalidate();
