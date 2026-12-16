@@ -17,6 +17,8 @@ import android.content.SharedPreferences;
 import android.content.Intent;
 import android.net.Uri;
 import android.widget.Toast;
+import android.os.Build;
+import android.provider.Settings;
 
 public class MainActivity extends Activity {
     static { System.loadLibrary("astryx"); }
@@ -83,6 +85,56 @@ public class MainActivity extends Activity {
         buildShell();
         showPage("Home");
         showWelcome();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (prefs != null && prefs.getBoolean("pending_hud_overlay", false)) {
+            prefs.edit().putBoolean("pending_hud_overlay", false).apply();
+            if (Settings.canDrawOverlays(this)) {
+                startHudOverlay();
+            } else {
+                Toast.makeText(this, "Permiso de ventanas superpuestas no concedido.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void requestHudOverlay() {
+        if (!Settings.canDrawOverlays(this)) {
+            prefs.edit().putBoolean("pending_hud_overlay", true).apply();
+            Intent permission = new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getPackageName())
+            );
+            try {
+                startActivity(permission);
+            } catch (RuntimeException error) {
+                prefs.edit().putBoolean("pending_hud_overlay", false).apply();
+                Toast.makeText(this, "No se pudo abrir el permiso de superposición.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        startHudOverlay();
+    }
+
+    private void startHudOverlay() {
+        Intent service = new Intent(this, HudOverlayService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(service);
+            } else {
+                startService(service);
+            }
+            Toast.makeText(this, "ASTRYX HUD activado. Abre Minecraft cuando quieras.", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Android no permitió iniciar el HUD. Revisa el permiso y vuelve a intentarlo.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void stopHudOverlay() {
+        stopService(new Intent(this, HudOverlayService.class));
+        Toast.makeText(this, "ASTRYX HUD detenido.", Toast.LENGTH_SHORT).show();
     }
 
     private void showWelcome() {
@@ -260,7 +312,7 @@ public class MainActivity extends Activity {
             addNavCard("Movement & Controls", "Controles y ajustes de movimiento", "Movement");
             addNavCard("Applications", "Perfiles, servidores guardados y ajustes", "Apps");
             addNavCard("Info", "Versión, autor y enlaces", "Info");
-            addNote("Los interruptores guardan tus preferencias. Las funciones que necesitan datos del juego requieren una integración con Minecraft Bedrock.");
+            addNote("El HUD superpuesto incluye una mira y un cronómetro de sesión. Las opciones que necesitan leer datos internos de Minecraft siguen en desarrollo.");
         } else if (page.equals("Info")) {
             addHero("ASTRYX", "made Afterdarkz1");
             addRow("TikTok", "@afterdarkz11");
@@ -268,12 +320,16 @@ public class MainActivity extends Activity {
             addRow("Minecraft", MinecraftBridge.isInstalled(this)
                 ? "Instalado · " + MinecraftBridge.getVersionName(this)
                 : "No detectado");
-            addNote("ASTRYX inicia Minecraft y gestiona la importación de recursos compatibles. Los módulos que necesitan datos internos del juego aún requieren una interfaz específica.");
+            addNote("ASTRYX puede mostrar su HUD visual encima del juego. No recopila datos internos de Minecraft ni modifica el proceso del juego.");
         } else if (page.equals("Minecraft")) {
             boolean installed = MinecraftBridge.isInstalled(this);
             addHero("Minecraft Bedrock", "Conexión inicial entre ASTRYX y el juego");
             addRow("Estado", installed ? "Minecraft está instalado" : "No se encontró Minecraft Bedrock");
             addRow("Versión", installed ? MinecraftBridge.getVersionName(this) : "No disponible");
+            addRow("Permiso HUD", Settings.canDrawOverlays(this) ? "Concedido" : "Pendiente");
+
+            addActionCard("ACTIVAR HUD SUPERPUESTO", "Mostrar ASTRYX encima del juego; puedes mover el botón flotante", this::requestHudOverlay);
+            addActionCard("DETENER HUD SUPERPUESTO", "Quitar la mira, el cronómetro y el panel flotante", this::stopHudOverlay);
 
             addActionCard("ABRIR MINECRAFT", "Iniciar el juego desde ASTRYX", () -> {
                 if (!MinecraftBridge.launch(this)) {
@@ -311,6 +367,12 @@ public class MainActivity extends Activity {
 
             addHero(heading, "Módulos de " + heading);
 
+            if (page.equals("HUD")) {
+                addActionCard("ACTIVAR HUD EN PANTALLA", "Permite dibujar la mira y el cronómetro sobre Minecraft", this::requestHudOverlay);
+                addActionCard("DETENER HUD EN PANTALLA", "Desactivar el HUD superpuesto", this::stopHudOverlay);
+                addNote("Funciones operativas de esta versión: mira centrada y cronómetro de sesión. Abre el botón ✦ flotante para encenderlas o apagarlas.");
+            }
+
             int shown = 0;
             for (int i = 0; i < nativeModuleCount(); i++) {
                 String moduleName = nativeModuleName(i);
@@ -327,8 +389,10 @@ public class MainActivity extends Activity {
 
             if (category.equals("Applications")) {
                 addNote("Los perfiles y ajustes locales se administran desde ASTRYX. El acceso a cuentas o servidores de Minecraft no se realiza desde estos interruptores.");
+            } else if (!page.equals("HUD")) {
+                addNote("Estas opciones aún no están conectadas al motor de Minecraft. No se activan dentro del juego en esta versión.");
             } else {
-                addNote("Cada módulo muestra su propio nombre y descripción. El interruptor guarda el ajuste en ASTRYX; no activa por sí solo una función dentro de Minecraft.");
+                addNote("Los interruptores de esta lista aún son preferencias del cliente. La mira y el cronómetro se controlan desde el panel flotante real.");
             }
         }
     }
