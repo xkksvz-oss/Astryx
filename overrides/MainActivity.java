@@ -14,6 +14,8 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.net.Uri;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
@@ -30,6 +32,7 @@ public class MainActivity extends Activity {
     private static final int MUTED = Color.rgb(119, 125, 137);
     private static final int PAGE = Color.rgb(246, 247, 250);
     private static final Object ANIMATED_TAG = new Object();
+    private static final int REQUEST_IMPORT_MINECRAFT_RESOURCE = 7401;
 
     private LinearLayout root;
     private LinearLayout content;
@@ -251,7 +254,8 @@ public class MainActivity extends Activity {
 
     private void renderPage(String page) {
         if (page.equals("Home")) {
-            addNavCard("HUD", "FPS, CPS, Ping, Armor HUD, Tab List y más", "HUD");
+            addNavCard("Minecraft Bedrock", "Comprobar instalación, abrir el juego e importar recursos", "Minecraft");
+            addNavCard("HUD", "FPS, CPS, Armor HUD, Tab List, Zoom y más", "HUD");
             addNavCard("Visual", "Preferencias de apariencia y vista", "Visual");
             addNavCard("Movement & Controls", "Controles y ajustes de movimiento", "Movement");
             addNavCard("Applications", "Perfiles, servidores guardados y ajustes", "Apps");
@@ -261,8 +265,35 @@ public class MainActivity extends Activity {
             addHero("ASTRYX", "made Afterdarkz1");
             addRow("TikTok", "@afterdarkz11");
             addRow("Client version", "0.1.0 (prototype)");
-            addRow("Minecraft", "Integración pendiente");
-            addNote("La aplicación y sus ajustes locales funcionan. Los módulos que necesitan leer o modificar el estado de Minecraft todavía requieren un puente compatible con el juego.");
+            addRow("Minecraft", MinecraftBridge.isInstalled(this)
+                ? "Instalado · " + MinecraftBridge.getVersionName(this)
+                : "No detectado");
+            addNote("ASTRYX inicia Minecraft y gestiona la importación de recursos compatibles. Los módulos que necesitan datos internos del juego aún requieren una interfaz específica.");
+        } else if (page.equals("Minecraft")) {
+            boolean installed = MinecraftBridge.isInstalled(this);
+            addHero("Minecraft Bedrock", "Conexión inicial entre ASTRYX y el juego");
+            addRow("Estado", installed ? "Minecraft está instalado" : "No se encontró Minecraft Bedrock");
+            addRow("Versión", installed ? MinecraftBridge.getVersionName(this) : "No disponible");
+
+            addActionCard("ABRIR MINECRAFT", "Iniciar el juego desde ASTRYX", () -> {
+                if (!MinecraftBridge.launch(this)) {
+                    Toast.makeText(this, "No se pudo abrir Minecraft. Comprueba que esté instalado.", Toast.LENGTH_LONG).show();
+                }
+            });
+
+            addActionCard("IMPORTAR RECURSO", "Abrir un archivo .mcpack, .mcaddon o .mcworld", () -> {
+                if (!MinecraftBridge.isInstalled(this)) {
+                    Toast.makeText(this, "Instala Minecraft Bedrock primero.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                picker.addCategory(Intent.CATEGORY_OPENABLE);
+                picker.setType("*/*");
+                picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(picker, REQUEST_IMPORT_MINECRAFT_RESOURCE);
+            });
+
+            addNote("Selecciona un archivo de Minecraft. ASTRYX comprobará su extensión y lo enviará al juego. La importación final depende de que Minecraft acepte el archivo en tu versión de Android.");
         } else {
             String category = page.equals("Apps")
                 ? "Applications"
@@ -282,6 +313,8 @@ public class MainActivity extends Activity {
 
             int shown = 0;
             for (int i = 0; i < nativeModuleCount(); i++) {
+                String moduleName = nativeModuleName(i);
+                if ("Ping".equalsIgnoreCase(moduleName)) continue;
                 if (category.equals(nativeModuleCategory(i))) {
                     addModuleRow(i);
                     shown++;
@@ -346,6 +379,45 @@ public class MainActivity extends Activity {
         box.addView(h);
         box.addView(s);
         content.addView(box, cardParams());
+    }
+
+    private void addActionCard(String title, String subtitle, Runnable action) {
+        LinearLayout box = card();
+        box.setOnClickListener(v -> action.run());
+
+        TextView h = label(title + "   ›", 15, INK, true);
+        TextView s = label(subtitle, 12, MUTED, false);
+        s.setPadding(0, dp(4), 0, 0);
+
+        box.addView(h);
+        box.addView(s);
+        content.addView(box, cardParams());
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode != REQUEST_IMPORT_MINECRAFT_RESOURCE || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+
+        Uri uri = data.getData();
+        if (!MinecraftBridge.isSupportedResource(this, uri)) {
+            Toast.makeText(this, "Archivo no compatible. Selecciona .mcpack, .mcaddon o .mcworld.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (!MinecraftBridge.isInstalled(this)) {
+            Toast.makeText(this, "Minecraft Bedrock no está instalado.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (MinecraftBridge.openResourceInMinecraft(this, uri)) {
+            Toast.makeText(this, "Archivo enviado a Minecraft.", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "Android no encontró una forma de abrirlo con Minecraft. Intenta abrir el archivo desde Descargas y selecciona Minecraft.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void addModuleRow(int index) {
