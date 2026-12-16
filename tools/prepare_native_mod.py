@@ -8,19 +8,18 @@ from pathlib import Path
 
 ALLOWED_MODULES = {
     "FullbrightModule", "MotionBlurModule", "FogColorModule", "GlintColorModule",
-    "TntTimerModule", "NoFogModule", "PingCounterModule", "BreakIndicatorModule",
-    "PlayerCoordsModule", "CompassModule", "ArmorHudModule", "PotionHudModule",
-    "WorldTimeModule", "TotemCounterModule", "ArrowCounterModule", "PotCounterModule",
-    "SpeedDisplayModule", "DebugMenuModule", "ViewModelModule", "MapPreviewModule",
-    "ChatHeadsModule", "ColoredLightsModule", "SwingModifierModule",
-    "KeystrokesModule", "ThirdPersonNametagModule", "TablistModule",
-    "ChunkBorderModule", "ZoomModule", "FreelookModule", "CinematicCameraModule",
-    "BreadcrumbsModule", "LightOverlayModule", "ShulkerPreviewModule",
-    "ConnectedGlassModule",
+    "TntTimerModule", "NoFogModule", "PingCounterModule", "FpsCounterModule",
+    "BreakIndicatorModule", "PlayerCoordsModule", "CompassModule", "ArmorHudModule",
+    "PotionHudModule", "WorldTimeModule", "TotemCounterModule", "ArrowCounterModule",
+    "PotCounterModule", "SpeedDisplayModule", "DebugMenuModule", "ViewModelModule",
+    "MapPreviewModule", "ChatHeadsModule", "ColoredLightsModule", "SwingModifierModule",
+    "KeystrokesModule", "ThirdPersonNametagModule", "TablistModule", "ChunkBorderModule",
+    "ZoomModule", "FreelookModule", "CinematicCameraModule", "BreadcrumbsModule",
+    "LightOverlayModule", "ShulkerPreviewModule", "ConnectedGlassModule",
 }
 REQUIRED_MODULES = {
     "ArmorHudModule", "KeystrokesModule", "PingCounterModule",
-    "TablistModule", "ZoomModule",
+    "TablistModule", "ZoomModule", "FpsCounterModule",
 }
 METADATA = {
     "Name": "ASTRYX",
@@ -28,6 +27,135 @@ METADATA = {
     "Description": "ASTRYX native HUD and visual modules for Minecraft Bedrock on Android.",
     "Version": "0.1.0",
 }
+
+FPS_HEADER = r'''#pragma once
+
+#include "../Module.hpp"
+#include <chrono>
+
+class FpsCounterModule : public Module {
+public:
+    FpsCounterModule();
+
+    void onEnable() override;
+    void onDisable() override;
+    void onFrame() override;
+    void loadConfig(const nlohmann::json& j) override;
+    void saveConfig(nlohmann::json& j) override;
+
+private:
+    float hudPosX = 18.0f;
+    float hudPosY = 36.0f;
+    bool isHudModule = true;
+    float m_size = 18.0f;
+    bool m_background = true;
+    float m_backgroundOpacity = 0.35f;
+    std::chrono::steady_clock::time_point m_sampleStart{};
+    unsigned int m_frameCount = 0;
+    int m_displayedFps = 0;
+};
+'''
+
+FPS_SOURCE = r'''#include "fpscounter.hpp"
+#include "modules/ModuleRegistry.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <span>
+#include <string>
+
+FpsCounterModule::FpsCounterModule()
+    : Module("FPS", "Displays the current client frame rate.") {}
+
+void FpsCounterModule::onEnable() {
+    m_sampleStart = std::chrono::steady_clock::now();
+    m_frameCount = 0;
+    m_displayedFps = 0;
+}
+
+void FpsCounterModule::onDisable() {
+    pl::modmenu::submitDrawCommands(
+        moduleId, std::span<const PLModMenu_DrawCommand>{});
+}
+
+void FpsCounterModule::onFrame() {
+    if (!enabled) return;
+
+    using Clock = std::chrono::steady_clock;
+    const auto now = Clock::now();
+    if (m_sampleStart.time_since_epoch().count() == 0) {
+        m_sampleStart = now;
+    }
+
+    ++m_frameCount;
+    const auto elapsed = now - m_sampleStart;
+    if (elapsed >= std::chrono::milliseconds(500)) {
+        const double seconds = std::chrono::duration<double>(elapsed).count();
+        if (seconds > 0.0) {
+            m_displayedFps = static_cast<int>(
+                std::lround(static_cast<double>(m_frameCount) / seconds));
+        }
+        m_frameCount = 0;
+        m_sampleStart = now;
+    }
+
+    const std::string label = "FPS: " + std::to_string(m_displayedFps);
+    const float textWidth = static_cast<float>(label.size()) * m_size * 0.58f;
+    const float width = textWidth + 12.0f;
+    const float height = m_size + 8.0f;
+
+    std::array<PLModMenu_DrawCommand, 2> commands{};
+    auto& background = commands[0];
+    background.type = PL_DRAW_RECT_FILLED;
+    background.x = hudPosX;
+    background.y = hudPosY;
+    background.w = width;
+    background.h = height;
+    const float opacity = std::clamp(m_backgroundOpacity, 0.0f, 1.0f);
+    background.color =
+        static_cast<std::uint32_t>(opacity * 255.0f) << 24;
+
+    auto& text = commands[1];
+    text.type = PL_DRAW_TEXT;
+    text.x = hudPosX + 6.0f;
+    text.y = hudPosY;
+    text.w = textWidth;
+    text.h = height;
+    text.color = 0xFFFFFFFFu;
+    text.size = m_size;
+    text.text = label;
+
+    const auto allCommands = std::span{commands};
+    pl::modmenu::submitDrawCommands(
+        moduleId, allCommands.subspan(m_background ? 0 : 1));
+}
+
+void FpsCounterModule::loadConfig(const nlohmann::json& j) {
+    Module::loadConfig(j);
+    if (j.contains("hudPosX")) hudPosX = j["hudPosX"].get<float>();
+    if (j.contains("hudPosY")) hudPosY = j["hudPosY"].get<float>();
+    if (j.contains("isHudModule")) isHudModule = j["isHudModule"].get<bool>();
+    if (j.contains("m_size")) m_size = j["m_size"].get<float>();
+    if (j.contains("m_background")) m_background = j["m_background"].get<bool>();
+    if (j.contains("m_backgroundOpacity")) {
+        m_backgroundOpacity = j["m_backgroundOpacity"].get<float>();
+    }
+    m_sampleStart = {};
+    m_frameCount = 0;
+}
+
+void FpsCounterModule::saveConfig(nlohmann::json& j) {
+    Module::saveConfig(j);
+    j["hudPosX"] = hudPosX;
+    j["hudPosY"] = hudPosY;
+    j["isHudModule"] = isHudModule;
+    j["m_size"] = m_size;
+    j["m_background"] = m_background;
+    j["m_backgroundOpacity"] = m_backgroundOpacity;
+}
+'''
 
 
 def replace_metadata(header: Path) -> None:
@@ -45,6 +173,31 @@ def replace_metadata(header: Path) -> None:
                 f"Expected exactly one {key} metadata declaration; found {count}"
             )
     header.write_text(content, encoding="utf-8")
+
+
+def add_fps_counter(root: Path, registry: Path) -> None:
+    hud_dir = root / "src/modules/hud"
+    hud_dir.mkdir(parents=True, exist_ok=True)
+    (hud_dir / "fpscounter.hpp").write_text(FPS_HEADER, encoding="utf-8")
+    (hud_dir / "fpscounter.cpp").write_text(FPS_SOURCE, encoding="utf-8")
+
+    content = registry.read_text(encoding="utf-8")
+    include_line = '#include "hud/fpscounter.hpp"'
+    if include_line not in content:
+        anchor = '#include "hud/pingcounter.hpp"'
+        if anchor not in content:
+            raise RuntimeError("Cannot locate Ping Counter include for FPS module insertion")
+        content = content.replace(anchor, anchor + "\n" + include_line, 1)
+
+    registration_line = "registry.emplace<PingCounterModule>();"
+    fps_registration = "registry.emplace<FpsCounterModule>();"
+    if fps_registration not in content:
+        if registration_line not in content:
+            raise RuntimeError("Cannot locate Ping Counter registration for FPS module insertion")
+        content = content.replace(
+            registration_line, registration_line + "\n    " + fps_registration, 1
+        )
+    registry.write_text(content, encoding="utf-8")
 
 
 def restrict_registry(registry: Path) -> None:
@@ -94,6 +247,7 @@ def main() -> int:
     if '"1.26.7x.x"' not in package_text:
         raise RuntimeError("Pinned source is not marked for Bedrock 1.26.7x.x")
     replace_metadata(header)
+    add_fps_counter(root, registry)
     restrict_registry(registry)
     print("Prepared ASTRYX native mod source; target Bedrock: 1.26.7x.x")
     return 0
