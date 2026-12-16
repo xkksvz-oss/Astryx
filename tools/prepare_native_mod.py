@@ -63,8 +63,8 @@ FPS_SOURCE = r'''#include "fpscounter.hpp"
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <span>
 #include <string>
+#include <vector>
 
 FpsCounterModule::FpsCounterModule()
     : Module("FPS", "Displays the current client frame rate.") {}
@@ -76,8 +76,8 @@ void FpsCounterModule::onEnable() {
 }
 
 void FpsCounterModule::onDisable() {
-    pl::modmenu::submitDrawCommands(
-        moduleId, std::span<const PLModMenu_DrawCommand>{});
+    const std::vector<PLModMenu_DrawCommand> commands;
+    submitDrawCommands(moduleId, commands);
 }
 
 void FpsCounterModule::onFrame() {
@@ -106,18 +106,20 @@ void FpsCounterModule::onFrame() {
     const float width = textWidth + 12.0f;
     const float height = m_size + 8.0f;
 
-    std::array<PLModMenu_DrawCommand, 2> commands{};
-    auto& background = commands[0];
-    background.type = PL_DRAW_RECT_FILLED;
-    background.x = hudPosX;
-    background.y = hudPosY;
-    background.w = width;
-    background.h = height;
-    const float opacity = std::clamp(m_backgroundOpacity, 0.0f, 1.0f);
-    background.color =
-        static_cast<std::uint32_t>(opacity * 255.0f) << 24;
+    std::vector<PLModMenu_DrawCommand> commands;
+    if (m_background) {
+        PLModMenu_DrawCommand background{};
+        background.type = PL_DRAW_RECT_FILLED;
+        background.x = hudPosX;
+        background.y = hudPosY;
+        background.w = width;
+        background.h = height;
+        const float opacity = std::clamp(m_backgroundOpacity, 0.0f, 1.0f);
+        background.color = static_cast<std::uint32_t>(opacity * 255.0f) << 24;
+        commands.push_back(background);
+    }
 
-    auto& text = commands[1];
+    PLModMenu_DrawCommand text{};
     text.type = PL_DRAW_TEXT;
     text.x = hudPosX + 6.0f;
     text.y = hudPosY;
@@ -125,11 +127,9 @@ void FpsCounterModule::onFrame() {
     text.h = height;
     text.color = 0xFFFFFFFFu;
     text.size = m_size;
-    text.text = label;
-
-    const auto allCommands = std::span{commands};
-    pl::modmenu::submitDrawCommands(
-        moduleId, allCommands.subspan(m_background ? 0 : 1));
+    text.text = label.c_str();
+    commands.push_back(text);
+    submitDrawCommands(moduleId, commands);
 }
 
 void FpsCounterModule::loadConfig(const nlohmann::json& j) {
@@ -238,18 +238,18 @@ def main() -> int:
     root = Path(sys.argv[1]).resolve()
     header = root / "include/bedrocktools/Version.hpp"
     registry = root / "src/modules/ModuleRegistry.cpp"
-    package_script = root / "scripts/package_mcmod.py"
+    package_script = root / "scripts/package_levipack.py"
     for path in (header, registry, package_script):
         if not path.is_file():
             raise FileNotFoundError(f"Expected upstream file is missing: {path}")
 
     package_text = package_script.read_text(encoding="utf-8")
-    if '"1.26.7x.x"' not in package_text:
-        raise RuntimeError("Pinned source is not marked for Bedrock 1.26.7x.x")
+    if not package_text or '"preload-native"' not in package_text:
+        raise RuntimeError("Pinned source does not contain the expected native LeviPack packager")
     replace_metadata(header)
     add_fps_counter(root, registry)
     restrict_registry(registry)
-    print("Prepared ASTRYX native mod source; target Bedrock: 1.26.7x.x")
+    print("Prepared ASTRYX native mod source; target Bedrock: 1.26.60.x")
     return 0
 
 
