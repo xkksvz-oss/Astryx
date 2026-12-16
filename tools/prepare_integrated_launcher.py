@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Patch the pinned LeviLauncher Android host into an ASTRYX-branded runtime."""
 from __future__ import annotations
+import json
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 APP = "app/src/main"
@@ -151,6 +153,13 @@ INSTALLER = r'''
                 manifest.optString("entry") != "libBedrockTools.so") {
                 throw java.io.IOException("ASTRYX native package manifest is not supported")
             }
+            val supportedVersions = manifest.optJSONArray("minecraft_versions")
+            val supportsThisVersion = supportedVersions?.let { versions ->
+                (0 until versions.length()).any { versions.optString(it) == version.versionCode }
+            } ?: false
+            if (!supportsThisVersion) {
+                throw java.io.IOException("ASTRYX native modules are built for Minecraft 1.26.60.4; current version is ${version.versionCode}")
+            }
             val packageVersion = manifest.optString("version", packageVersionFallback)
             if (!File(stageDir, "libBedrockTools.so").isFile ||
                 File(stageDir, "libBedrockTools.so").length() < 4096L) {
@@ -244,11 +253,39 @@ def patch_runtime(content: str) -> str:
         raise RuntimeError("runtime installer insertion point is not unique")
     return content.replace(method_anchor, INSTALLER + "\n" + method_anchor, 1)
 
+
+def pin_native_package(root: Path) -> None:
+    package = root / APP / "assets" / "astryx" / "ASTRYX.levipack"
+    if not package.is_file():
+        raise FileNotFoundError(f"Bundled native package is missing: {package}")
+    temp = package.with_suffix(package.suffix + ".tmp")
+    with zipfile.ZipFile(package, "r") as source:
+        entries = [(info, source.read(info.filename)) for info in source.infolist()]
+    manifests = [data for info, data in entries if info.filename == "manifest.json"]
+    if len(manifests) != 1:
+        raise RuntimeError("Native package must contain exactly one manifest.json")
+    manifest = json.loads(manifests[0].decode("utf-8"))
+    if manifest.get("type") != "preload-native" or manifest.get("entry") != "libBedrockTools.so":
+        raise RuntimeError("Unexpected native package manifest")
+    manifest["minecraft_versions"] = ["1.26.60.4"]
+    manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\\n").encode("utf-8")
+    with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as output:
+        for info, data in entries:
+            output.writestr(info, manifest_bytes if info.filename == "manifest.json" else data)
+    with zipfile.ZipFile(temp, "r") as check:
+        verified = json.loads(check.read("manifest.json").decode("utf-8"))
+        if verified.get("minecraft_versions") != ["1.26.60.4"]:
+            raise RuntimeError("Failed to pin the native package to Minecraft 1.26.60.4")
+        if check.testzip() is not None:
+            raise RuntimeError("Native package ZIP verification failed")
+    temp.replace(package)
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: prepare_integrated_launcher.py <LeviLauncher checkout>", file=sys.stderr)
         return 2
     root = Path(sys.argv[1]).resolve()
+    pin_native_package(root)
     patch_file(root, GRADLE, patch_gradle, "Gradle branding and optional SDK")
     patch_file(root, STRINGS, patch_strings, "launcher strings")
     patch_file(root, MAIN_ACTIVITY, patch_main_activity, "disable upstream updater")
