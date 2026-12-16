@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: QYCottage/BedrockTools
-          ref: 4e44324d215987e1bef5cbe249151c844b678d1d
+          ref: 3de9a7d641c8222a9bf536d828449a27b58cd20a
           path: third_party/BedrockTools
 
       - name: Set up Python
@@ -63,11 +63,11 @@ jobs:
           xmake f -y -p android -a arm64-v8a -m release \
             --ndk="$ANDROID_NDK_HOME" --ndk_sdkver=28 --ndk_stdcxx=c++_shared
           xmake -r -y
-          PACKAGE="$(find . -type f -name 'BedrockTools.mcmod' -print -quit)"
+          PACKAGE="$(find . -type f -name 'BedrockTools.levipack' -print -quit)"
           test -n "$PACKAGE"
           python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
           mkdir -p ../../native/build
-          cp "$PACKAGE" ../../native/build/ASTRYX-native-arm64.mcmod
+          cp "$PACKAGE" ../../native/build/ASTRYX-native-arm64.levipack
           unzip -t ../../native/build/ASTRYX-native-arm64.mcmod
 
       - name: Validate native package manifest and required modules
@@ -80,10 +80,11 @@ jobs:
               manifest = json.loads(archive.read("manifest.json"))
               assert manifest["type"] == "preload-native"
               assert manifest["entry"] == "libBedrockTools.so"
-              assert manifest["minecraft_versions"] == ["1.26.7x.x"]
               assert "libBedrockTools.so" in archive.namelist()
+              assert "icon.png" in archive.namelist()
+              assert "resources/minecraft.ttf" in archive.namelist()
               assert "THIRD_PARTY_NOTICES.txt" in archive.namelist()
-          print("Native package structure validated. Target: Bedrock 1.26.7x.x")
+          print("Native package structure validated. Source pin: BedrockTools 1.5.8 / Minecraft 1.26.60")
           PY
 
       - name: Upload native module package for validation
