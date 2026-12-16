@@ -1,14 +1,6 @@
-name: Validate ASTRYX Android build (no APK release)
+name: Legacy ASTRYX external-overlay shell build (manual only)
 
 on:
-  push:
-    branches:
-      - "main"
-      - "work/**"
-    paths:
-      - "ASTRYX-android-jni.zip"
-      - "overrides/**"
-      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
