@@ -19,6 +19,11 @@ import android.net.Uri;
 import android.widget.Toast;
 import android.os.Build;
 import android.provider.Settings;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     static { System.loadLibrary("astryx"); }
@@ -35,6 +40,8 @@ public class MainActivity extends Activity {
     private static final int PAGE = Color.rgb(246, 247, 250);
     private static final Object ANIMATED_TAG = new Object();
     private static final int REQUEST_IMPORT_MINECRAFT_RESOURCE = 7401;
+    private static final int REQUEST_EXPORT_CONFIG = 7402;
+    private static final int REQUEST_IMPORT_CONFIG = 7403;
 
     private LinearLayout root;
     private LinearLayout content;
@@ -367,6 +374,11 @@ public class MainActivity extends Activity {
 
             addHero(heading, "Módulos de " + heading);
 
+            if (page.equals("Apps")) {
+                addActionCard("EXPORTAR CONFIG", "Guardar los ajustes visuales de ASTRYX en un archivo JSON", this::exportConfigPicker);
+                addActionCard("IMPORTAR CONFIG", "Restaurar los ajustes desde un archivo JSON", this::importConfigPicker);
+            }
+
             if (page.equals("HUD")) {
                 addHudOverlaySwitch("Session Timer", "Cronómetro de la sesión sobre Minecraft", "session_timer", false);
                 addHudOverlaySwitch("Battery HUD", "Porcentaje de batería del teléfono", "battery_hud", false);
@@ -462,15 +474,39 @@ public class MainActivity extends Activity {
         content.addView(box, cardParams());
     }
 
+    private void exportConfigPicker() {
+        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        save.addCategory(Intent.CATEGORY_OPENABLE);
+        save.setType("application/json");
+        save.putExtra(Intent.EXTRA_TITLE, "ASTRYX-config.json");
+        startActivityForResult(save, REQUEST_EXPORT_CONFIG);
+    }
+
+    private void importConfigPicker() {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("application/json");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(open, REQUEST_IMPORT_CONFIG);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode != REQUEST_IMPORT_MINECRAFT_RESOURCE || resultCode != RESULT_OK || data == null) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+
+        if (requestCode == REQUEST_EXPORT_CONFIG) {
+            writeConfig(uri);
             return;
         }
+        if (requestCode == REQUEST_IMPORT_CONFIG) {
+            readConfig(uri);
+            return;
+        }
+        if (requestCode != REQUEST_IMPORT_MINECRAFT_RESOURCE) return;
 
-        Uri uri = data.getData();
         if (!MinecraftBridge.isSupportedResource(this, uri)) {
             Toast.makeText(this, "Archivo no compatible. Selecciona .mcpack, .mcaddon o .mcworld.", Toast.LENGTH_LONG).show();
             return;
@@ -485,6 +521,77 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Archivo enviado a Minecraft.", Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(this, "Android no encontró una forma de abrirlo con Minecraft. Intenta abrir el archivo desde Descargas y selecciona Minecraft.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void writeConfig(Uri uri) {
+        try {
+            SharedPreferences hud = getSharedPreferences("astryx_hud", MODE_PRIVATE);
+            JSONObject rootConfig = new JSONObject();
+            rootConfig.put("format", "ASTRYX_CONFIG");
+            rootConfig.put("version", 1);
+
+            JSONObject hudConfig = new JSONObject();
+            hudConfig.put("session_timer", hud.getBoolean("session_timer", false));
+            hudConfig.put("battery_hud", hud.getBoolean("battery_hud", false));
+            hudConfig.put("clock_hud", hud.getBoolean("clock_hud", false));
+            hudConfig.put("astryx_tag", hud.getBoolean("astryx_tag", true));
+            hudConfig.put("compact_layout", hud.getBoolean("compact_layout", true));
+            hudConfig.put("panel_opacity", hud.getInt("panel_opacity", 94));
+            rootConfig.put("hud", hudConfig);
+
+            try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new IllegalStateException("No se pudo abrir el archivo de destino.");
+                output.write(rootConfig.toString(2).getBytes(StandardCharsets.UTF_8));
+                output.flush();
+            }
+            Toast.makeText(this, "Configuración exportada.", Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "No se pudo exportar la configuración: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void readConfig(Uri uri) {
+        try {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("No se pudo abrir el archivo.");
+                byte[] chunk = new byte[4096];
+                int count;
+                int total = 0;
+                while ((count = input.read(chunk)) != -1) {
+                    total += count;
+                    if (total > 1024 * 1024) throw new IllegalArgumentException("El archivo es demasiado grande.");
+                    buffer.write(chunk, 0, count);
+                }
+            }
+
+            JSONObject rootConfig = new JSONObject(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
+            if (!"ASTRYX_CONFIG".equals(rootConfig.optString("format"))
+                || rootConfig.optInt("version", -1) != 1) {
+                throw new IllegalArgumentException("Este archivo no es una configuración compatible de ASTRYX.");
+            }
+
+            JSONObject hudConfig = rootConfig.optJSONObject("hud");
+            if (hudConfig == null) throw new IllegalArgumentException("Falta la sección HUD.");
+
+            SharedPreferences.Editor editor = getSharedPreferences("astryx_hud", MODE_PRIVATE).edit();
+            editor.putBoolean("session_timer", hudConfig.optBoolean("session_timer", false));
+            editor.putBoolean("battery_hud", hudConfig.optBoolean("battery_hud", false));
+            editor.putBoolean("clock_hud", hudConfig.optBoolean("clock_hud", false));
+            editor.putBoolean("astryx_tag", hudConfig.optBoolean("astryx_tag", true));
+            editor.putBoolean("compact_layout", hudConfig.optBoolean("compact_layout", true));
+            int opacity = hudConfig.optInt("panel_opacity", 94);
+            editor.putInt("panel_opacity", Math.max(80, Math.min(99, opacity)));
+            editor.apply();
+
+            HudOverlayService.setSetting(this, "session_timer", hudConfig.optBoolean("session_timer", false));
+            HudOverlayService.setSetting(this, "battery_hud", hudConfig.optBoolean("battery_hud", false));
+            HudOverlayService.setSetting(this, "clock_hud", hudConfig.optBoolean("clock_hud", false));
+            HudOverlayService.setSetting(this, "astryx_tag", hudConfig.optBoolean("astryx_tag", true));
+            Toast.makeText(this, "Configuración importada.", Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "No se pudo importar la configuración: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
