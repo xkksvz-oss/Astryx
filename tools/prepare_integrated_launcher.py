@@ -55,7 +55,7 @@ INSTALLER = r'''
 
         try {
             if (!modsRoot.exists() && !modsRoot.mkdirs()) {
-                throw java.io.IOException("Cannot create \${modsRoot.absolutePath}")
+                throw java.io.IOException("Cannot create ${modsRoot.absolutePath}")
             }
 
             // Do not overwrite a user-installed mod folder with the same name.
@@ -88,10 +88,10 @@ INSTALLER = r'''
 
             staging = File(modsRoot, ".$targetName.staging")
             if (staging.exists() && !staging.deleteRecursively()) {
-                throw java.io.IOException("Cannot clear \${staging.absolutePath}")
+                throw java.io.IOException("Cannot clear ${staging.absolutePath}")
             }
             if (!staging.mkdirs()) {
-                throw java.io.IOException("Cannot create \${staging.absolutePath}")
+                throw java.io.IOException("Cannot create ${staging.absolutePath}")
             }
 
             val extracted = linkedSetOf<String>()
@@ -122,7 +122,7 @@ INSTALLER = r'''
                     }
                     val parent = output.parentFile
                     if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                        throw java.io.IOException("Cannot create \${parent.absolutePath}")
+                        throw java.io.IOException("Cannot create ${parent.absolutePath}")
                     }
                     java.io.FileOutputStream(output).use { stream ->
                         while (true) {
@@ -141,7 +141,7 @@ INSTALLER = r'''
 
             if (!extracted.containsAll(requiredFiles)) {
                 val missing = requiredFiles - extracted
-                throw java.io.IOException("ASTRYX package is incomplete: \${missing.joinToString()}")
+                throw java.io.IOException("ASTRYX package is incomplete: ${missing.joinToString()}")
             }
 
             val manifestFile = File(staging, "manifest.json")
