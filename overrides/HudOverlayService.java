@@ -622,7 +622,7 @@ public final class HudOverlayService extends Service {
         private void drawToggle(Canvas canvas, float x, float centerY, boolean enabled) {
             float right = widthDp() - 17f;
             RectF chip = new RectF(right - 47f, centerY - 11f, right, centerY + 11f);
-            paint.setColor(enabled ? accent() : (lightTheme ? 0xFFD9DEE8 : 0xFF4A5262));
+            paint.setColor(enabled ? accent() : 0xFFD9DEE8);
             canvas.drawRoundRect(chip, 11f, 11f, paint);
             drawText(canvas, enabled ? "ON" : "OFF", chip.centerX(), centerY + 3.5f,
                 9f, Color.WHITE, true, Paint.Align.CENTER);
@@ -677,9 +677,7 @@ public final class HudOverlayService extends Service {
                 float left = 10f + i * tabWidth;
                 RectF tab = new RectF(left + 2f, 69f, left + tabWidth - 2f, 105f);
                 boolean selected = TABS[i].equals(selectedTab);
-                paint.setColor(selected
-                    ? (lightTheme ? 0xFFE9EDF6 : 0xFF38445A)
-                    : Color.TRANSPARENT);
+                paint.setColor(selected ? 0xFFE9EDF6 : Color.TRANSPARENT);
                 canvas.drawRoundRect(tab, 9f, 9f, paint);
                 drawText(canvas, TABS[i], tab.centerX(), 91f, 9f,
                     selected ? accent() : colorMuted(), true, Paint.Align.CENTER);
@@ -771,8 +769,6 @@ public final class HudOverlayService extends Service {
                 else if (KEY_BATTERY.equals(item.key)) showBattery = value;
                 else if (KEY_CLOCK.equals(item.key)) showClock = value;
                 else if (KEY_TAG.equals(item.key)) showTag = value;
-                else if (KEY_LIGHT.equals(item.key)) lightTheme = value;
-                else if (KEY_GOLD.equals(item.key)) goldAccent = value;
                 else if (KEY_COMPACT.equals(item.key)) compactLayout = value;
                 saveSettings();
             } else if (item.type == ITEM_CYCLE && KEY_OPACITY.equals(item.key)) {
