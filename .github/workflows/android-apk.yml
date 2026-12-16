@@ -46,8 +46,34 @@ jobs:
         run: |
           ROOT="$(find repository -mindepth 1 -maxdepth 1 -type d | head -n 1)"
           test -f "$ROOT/overrides/MainActivity.java"
-          cp "$ROOT/overrides/MainActivity.java" ASTRYX/android/app/src/main/java/com/afterdarkz/astrx/MainActivity.java
-          echo "ASTRYX UI source overlay applied."
+          test -f "$ROOT/overrides/MinecraftBridge.java"
+          SOURCE_DIR="ASTRYX/android/app/src/main/java/com/afterdarkz/astrx"
+          mkdir -p "$SOURCE_DIR"
+          cp "$ROOT/overrides/MainActivity.java" "$SOURCE_DIR/MainActivity.java"
+          cp "$ROOT/overrides/MinecraftBridge.java" "$SOURCE_DIR/MinecraftBridge.java"
+          MANIFEST="ASTRYX/android/app/src/main/AndroidManifest.xml"
+          test -f "$MANIFEST"
+          python3 - "$MANIFEST" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(path)
+          root = tree.getroot()
+          queries = root.find("queries")
+          if queries is None:
+              queries = ET.Element("queries")
+              root.insert(0, queries)
+          package_name = "com.mojang.minecraftpe"
+          exists = any(item.get(android + "name") == package_name for item in queries.findall("package"))
+          if not exists:
+              package = ET.SubElement(queries, "package")
+              package.set(android + "name", package_name)
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          print("Minecraft package visibility declared.")
+          PY
+          echo "ASTRYX UI and Minecraft bridge overlays applied."
 
       - name: Set up Java
         uses: actions/setup-java@v4
