@@ -22,13 +22,17 @@ This is an in-process runtime, not an external overlay that attempts to attach t
 ## Current status
 
 - ARM64 native module package: compiled and ZIP/manifest validated in GitHub Actions.
-- Launcher integration: implemented in the branch workflow.
-- Android APK build: being validated in GitHub Actions.
-- Device/gameplay test: still required on a Galaxy S23 Plus with Minecraft Bedrock 1.26.60.4. A successful CI build alone does not prove runtime stability or that every module behaves correctly.
+- Launcher integration: implemented through the in-process LeviLauncher host and Preloader startup pipeline.
+- Android APK build: completed successfully in GitHub Actions (ARM64, package ID `com.afterdarkz.astryx`).
+- Native package: embedded in the APK and pinned to Minecraft Bedrock 1.26.60.4.
+- Device/gameplay test: still required on a physical Android device. CI proves compilation and packaging, not that every module has been exercised in-game.
+- UI note: this first integrated build uses the LeviLauncher host screens with ASTRYX branding; the full custom ASTRYX ClickGUI migration remains separate.
 
 ## Build artifact
 
 Open the [ASTRYX integrated Android workflow](https://github.com/xkksvz-oss/Astryx/actions/workflows/integrated-apk.yml) on the `work/native-mod-runtime` branch. A successful run publishes an `ASTRYX-0.1.0-Android-arm64` artifact containing the debug APK and native package.
+
+The validated build from December 16, 2026 is available in [workflow run 3](https://github.com/xkksvz-oss/Astryx/actions/runs/49923206108). Install the APK, then select/import the official Minecraft **1.26.60.4** instance in ASTRYX before launching. The native module loader intentionally skips other Minecraft versions.
 
 ## Compatibility and requirements
 
