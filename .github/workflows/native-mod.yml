@@ -17,10 +17,18 @@ jobs:
   build-native-mod:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout ASTRYX
-        uses: actions/checkout@v4
-        with:
-          ref: work/native-mod-runtime
+      - name: Checkout ASTRYX (SHA-256 Git repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          TOKEN_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${TOKEN_B64}"
+          git fetch --no-tags --depth=1 origin "refs/heads/work/native-mod-runtime"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse --show-object-format)" = "sha256"
 
       - name: Checkout pinned BedrockTools source
         uses: actions/checkout@v4
