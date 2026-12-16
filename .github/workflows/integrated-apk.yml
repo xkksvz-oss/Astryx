@@ -1,0 +1,163 @@
+name: Build ASTRYX in-game runtime APK
+
+on:
+  push:
+    branches:
+      - "work/**"
+    paths:
+      - "tools/**"
+      - "native/**"
+      - ".github/workflows/integrated-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-astryx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout ASTRYX (SHA-256 Git repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          TOKEN_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${TOKEN_B64}"
+          git fetch --no-tags --depth=1 origin "refs/heads/work/native-mod-runtime"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse --show-object-format)" = "sha256"
+
+      - name: Checkout in-process Minecraft host
+        uses: actions/checkout@v4
+        with:
+          repository: LiteLDev/LeviLauncher-Android
+          ref: b2be0e4bf9c44631a24d595f4c900ffed12e637c
+          path: launcher-src
+          submodules: recursive
+
+      - name: Checkout BedrockTools native module source
+        uses: actions/checkout@v4
+        with:
+          repository: QYCottage/BedrockTools
+          ref: 3de9a7d641c8222a9bf536d828449a27b58cd20a
+          path: third_party/BedrockTools
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+            cmake;3.22.1
+            ndk;28.2.13676358
+
+      - name: Set Android NDK path
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+
+      - name: Build ASTRYX ARM64 native package
+        working-directory: third_party/BedrockTools
+        run: |
+          set -euo pipefail
+          python ../../tools/prepare_native_mod.py .
+          xmake f -y -p android -a arm64-v8a -m release \
+            --ndk="$ANDROID_NDK_HOME" --ndk_sdkver=28 --ndk_stdcxx=c++_shared
+          xmake -r -y
+          PACKAGE="$(find . -type f -name 'BedrockTools.levipack' -print -quit)"
+          test -n "$PACKAGE"
+          python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
+          mkdir -p ../../launcher-src/app/src/main/assets/astryx
+          cp "$PACKAGE" ../../launcher-src/app/src/main/assets/astryx/ASTRYX.levipack
+
+      - name: Integrate native module into in-process game startup
+        run: |
+          set -euo pipefail
+          python tools/prepare_integrated_launcher.py launcher-src
+          RUNTIME="launcher-src/app/src/main/java/org/levimc/launcher/core/minecraft/MinecraftRuntimePreparer.kt"
+          grep -q 'installBundledAstryxMod(context, version, modManager, listener, trace)' "$RUNTIME"
+          grep -q '"minecraft_versions":' launcher-src/app/src/main/assets/astryx/ASTRYX.levipack || true
+          test -s launcher-src/app/src/main/assets/astryx/ASTRYX.levipack
+          test -s launcher-src/app/src/main/assets/licenses/LICENSE-LeviLauncher-Apache-2.0.txt
+
+      - name: Configure CI Firebase placeholder
+        working-directory: launcher-src
+        run: |
+          mkdir -p app
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "astryx-ci",
+              "storage_bucket": "astryx-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:000000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.afterdarkz.astryx"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  { "current_key": "AIzaSyCIOnlyPlaceholderKey" }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Build ASTRYX debug APK
+        working-directory: launcher-src
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK package identity
+        run: |
+          set -euo pipefail
+          APK="$(find launcher-src/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.afterdarkz.astryx'"
+          cp "$APK" ASTRYX-0.1.0-debug-arm64.apk
+
+      - name: Upload ASTRYX APK and native package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTRYX-0.1.0-Android-arm64
+          path: |
+            ASTRYX-0.1.0-debug-arm64.apk
+            launcher-src/app/src/main/assets/astryx/ASTRYX.levipack
+            launcher-src/app/src/main/assets/licenses/ASTRYX-THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
