@@ -302,6 +302,27 @@ public final class HudOverlayService extends Service {
         panelAdded = false;
     }
 
+    private void recenterPanel() {
+        if (panelParams == null || controlPanel == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        int widthDp = (int) (getResources().getDisplayMetrics().widthPixels / density);
+        int heightDp = (int) (getResources().getDisplayMetrics().heightPixels / density);
+        panelParams.x = dp(Math.max(8, (widthDp - panelWidthDp) / 2));
+        panelParams.y = dp(Math.max(12, (heightDp - panelHeightDp) / 2));
+        try { windowManager.updateViewLayout(controlPanel, panelParams); }
+        catch (RuntimeException ignored) {}
+    }
+
+    private void resetFloatingButtonPosition() {
+        if (buttonParams == null || floatingButton == null) return;
+        int width = getResources().getDisplayMetrics().widthPixels;
+        int height = getResources().getDisplayMetrics().heightPixels;
+        buttonParams.x = Math.max(dp(8), width - dp(66));
+        buttonParams.y = Math.max(dp(90), height - dp(190));
+        try { windowManager.updateViewLayout(floatingButton, buttonParams); }
+        catch (RuntimeException ignored) {}
+    }
+
     private void stopOverlay() {
         stopSelf();
     }
@@ -618,10 +639,12 @@ public final class HudOverlayService extends Service {
                 items.add(new Item("Glint Editor", "Necesita compatibilidad con recursos del juego", ITEM_UPCOMING, null));
                 items.add(new Item("Motion Blur", "No disponible en la capa externa", ITEM_UPCOMING, null));
             } else if ("MOVE".equals(selectedTab)) {
-                items.add(new Item("Zoom", "Control de cámara de Minecraft no conectado", ITEM_UPCOMING, null));
-                items.add(new Item("Freelook", "Control de cámara de Minecraft no conectado", ITEM_UPCOMING, null));
-                items.add(new Item("Auto Sprint", "No disponible desde una ventana superpuesta", ITEM_UPCOMING, null));
-                items.add(new Item("Movement Controls", "Los controles táctiles del juego se conservan", ITEM_INFO, null));
+                items.add(new Item("Recenter ClickGUI", "Centrar nuevamente la ventana ASTRYX", ITEM_ACTION, "recenter"));
+                items.add(new Item("Reset Floating Button", "Mover el botón ✦ a la esquina inferior derecha", ITEM_ACTION, "reset_button"));
+                items.add(new Item("Zoom", "Requiere integración con los controles de Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("Freelook", "Requiere integración con la cámara de Bedrock", ITEM_UPCOMING, null));
+                items.add(new Item("Auto Sprint", "No está disponible desde la ventana superpuesta", ITEM_UPCOMING, null));
+                items.add(new Item("Movement Controls", "Los controles táctiles del juego no se interceptan", ITEM_INFO, null));
             } else if ("APPS".equals(selectedTab)) {
                 items.add(new Item("Save HUD Profile", "Guardar widgets y preferencias actuales", ITEM_ACTION, "save_profile"));
                 items.add(new Item("Load HUD Profile", "Restaurar tu perfil guardado", ITEM_ACTION, "load_profile"));
@@ -700,7 +723,7 @@ public final class HudOverlayService extends Service {
                     widthDp() - 18f, top + h / 2f + 10f);
                 paint.setColor(0xFFE9ECF2);
                 canvas.drawRoundRect(chip, 9f, 9f, paint);
-                drawText(canvas, "SOON", chip.centerX(), chip.centerY() + 3f,
+                drawText(canvas, "PEND.", chip.centerX(), chip.centerY() + 3f,
                     8f, colorMuted(), true, Paint.Align.CENTER);
             } else if (item.type == ITEM_CYCLE) {
                 String value = panelOpacity + "%";
@@ -840,6 +863,10 @@ public final class HudOverlayService extends Service {
                     loadHudProfile();
                 } else if ("reset_profile".equals(item.key)) {
                     resetHudProfile();
+                } else if ("recenter".equals(item.key)) {
+                    recenterPanel();
+                } else if ("reset_button".equals(item.key)) {
+                    resetFloatingButtonPosition();
                 }
             }
             invalidate();
