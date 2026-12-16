@@ -1,4 +1,4 @@
-name: Build ASTRYX Android APK
+name: Validate ASTRYX Android build (no APK release)
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  validate-build:
     runs-on: ubuntu-latest
     steps:
       - name: Download repository archive (SHA-256 Git compatibility)
@@ -125,10 +125,9 @@ jobs:
         working-directory: ASTRYX
         run: ./gradlew :android:app:assembleDebug --no-daemon
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ASTRYX-debug-APK
-          path: ASTRYX/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Verify debug APK was compiled (CI only)
+        run: |
+          APK="$(find ASTRYX/android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          test -s "$APK"
+          echo "APK compiled successfully for internal validation. No artifact will be published."
