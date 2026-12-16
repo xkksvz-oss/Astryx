@@ -470,15 +470,15 @@ public final class HudOverlayService extends Service {
                 y += 33f;
             }
             if (showTimer) {
-                drawPill(canvas, elapsedText(), 14f, y, 0xFF63C59B);
+                drawPill(canvas, elapsedText(), 14f, y, accent());
                 y += 33f;
             }
             if (showBattery) {
-                drawPill(canvas, batteryText(), 14f, y, 0xFF70B7E8);
+                drawPill(canvas, batteryText(), 14f, y, accent());
                 y += 33f;
             }
             if (showClock) {
-                drawPill(canvas, clockText(), 14f, y, 0xFFC1A1E8);
+                drawPill(canvas, clockText(), 14f, y, accent());
             }
 
             canvas.restore();
