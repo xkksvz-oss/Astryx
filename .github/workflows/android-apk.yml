@@ -41,6 +41,13 @@ jobs:
             sed -i '/android\\.aapt2FromMavenOverride=/d' ASTRYX/gradle.properties
           fi
 
+      - name: Inspect Android source layout
+        run: |
+          echo "=== PROJECT FILES ==="
+          find ASTRYX/android/app/src/main -type f | sort || true
+          echo "=== JAVA / KOTLIN / XML / C++ FILES ==="
+          find ASTRYX -type f \\( -name "*.java" -o -name "*.kt" -o -name "*.xml" -o -name "*.cpp" -o -name "*.h" -o -name "*.hpp" \\) | sort || true
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
