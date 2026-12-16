@@ -268,7 +268,7 @@ def pin_native_package(root: Path) -> None:
     if manifest.get("type") != "preload-native" or manifest.get("entry") != "libBedrockTools.so":
         raise RuntimeError("Unexpected native package manifest")
     manifest["minecraft_versions"] = ["1.26.60.4"]
-    manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\\n").encode("utf-8")
+    manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as output:
         for info, data in entries:
             output.writestr(info, manifest_bytes if info.filename == "manifest.json" else data)
