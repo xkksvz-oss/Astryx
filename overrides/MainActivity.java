@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
             addNavCard("Movement & Controls", "Controles y ajustes de movimiento", "Movement");
             addNavCard("Applications", "Perfiles, servidores guardados y ajustes", "Apps");
             addNavCard("Info", "Versión, autor y enlaces", "Info");
-            addNote("El HUD superpuesto incluye una mira y un cronómetro de sesión. Las opciones que necesitan leer datos internos de Minecraft siguen en desarrollo.");
+            addNote("ASTRYX incluye un ClickGUI completo sobre Minecraft con pestañas HUD, Visual, Movement, Apps e Info. Los módulos que necesitan datos internos de Bedrock se muestran como próximos.");
         } else if (page.equals("Info")) {
             addHero("ASTRYX", "made Afterdarkz1");
             addRow("TikTok", "@afterdarkz11");
@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
             addRow("Permiso HUD", Settings.canDrawOverlays(this) ? "Concedido" : "Pendiente");
 
             addActionCard("ACTIVAR HUD SUPERPUESTO", "Mostrar ASTRYX encima del juego; puedes mover el botón flotante", this::requestHudOverlay);
-            addActionCard("DETENER HUD SUPERPUESTO", "Quitar la mira, el cronómetro y el panel flotante", this::stopHudOverlay);
+            addActionCard("DETENER HUD SUPERPUESTO", "Quitar el ClickGUI y todos los widgets visuales", this::stopHudOverlay);
 
             addActionCard("ABRIR MINECRAFT", "Iniciar el juego desde ASTRYX", () -> {
                 if (!MinecraftBridge.launch(this)) {
@@ -368,11 +368,13 @@ public class MainActivity extends Activity {
             addHero(heading, "Módulos de " + heading);
 
             if (page.equals("HUD")) {
-                addHudOverlaySwitch("Crosshair", "Mira centrada sobre el juego", "crosshair", true);
-                addHudOverlaySwitch("Session Timer", "Cronómetro desde que activas ASTRYX HUD", "session_timer", false);
-                addActionCard("ACTIVAR HUD EN PANTALLA", "Permite dibujar la mira y el cronómetro sobre Minecraft", this::requestHudOverlay);
+                addHudOverlaySwitch("Session Timer", "Cronómetro de la sesión sobre Minecraft", "session_timer", false);
+                addHudOverlaySwitch("Battery HUD", "Porcentaje de batería del teléfono", "battery_hud", false);
+                addHudOverlaySwitch("Clock", "Hora local sobre Minecraft", "clock_hud", false);
+                addHudOverlaySwitch("ASTRYX Tag", "Identificador visual del cliente", "astryx_tag", true);
+                addActionCard("ACTIVAR HUD EN PANTALLA", "Mostrar el ClickGUI completo de ASTRYX encima de Minecraft", this::requestHudOverlay);
                 addActionCard("DETENER HUD EN PANTALLA", "Desactivar el HUD superpuesto", this::stopHudOverlay);
-                addNote("Funciones operativas de esta versión: mira centrada y cronómetro de sesión. Abre el botón ✦ flotante para encenderlas o apagarlas.");
+                addNote("Al iniciar el HUD se abre el ClickGUI completo dentro del juego. Desde sus pestañas puedes cambiar widgets reales, apariencia y consultar los módulos que siguen pendientes de integración con Bedrock.");
             }
 
             int shown = 0;
@@ -394,7 +396,7 @@ public class MainActivity extends Activity {
             } else if (!page.equals("HUD")) {
                 addNote("Estas opciones aún no están conectadas al motor de Minecraft. No se activan dentro del juego en esta versión.");
             } else {
-                addNote("Los interruptores de esta lista aún son preferencias del cliente. La mira y el cronómetro se controlan desde el panel flotante real.");
+                addNote("Los módulos de esta lista que aún no tienen acceso compatible a los datos del juego aparecen desactivados. El ClickGUI superpuesto tiene controles funcionales para temporizador, batería, reloj y etiqueta ASTRYX.");
             }
         }
     }
