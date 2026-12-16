@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -92,14 +93,32 @@ public final class HudOverlayService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (!"UPDATE".equals(intent == null ? null : intent.getAction())) {
+        loadSettings();
+        if (hudCanvas == null) {
             attachOverlay();
         } else {
-            loadSettings();
             if (hudCanvas != null) hudCanvas.invalidate();
             if (controlPanel != null) controlPanel.invalidate();
         }
         return START_STICKY;
+    }
+
+    public static void setSetting(Context context, String key, boolean enabled) {
+        if (!KEY_CROSSHAIR.equals(key) && !KEY_TIMER.equals(key)) return;
+        context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(key, enabled)
+            .apply();
+
+        if (Settings.canDrawOverlays(context)) {
+            Intent update = new Intent(context, HudOverlayService.class);
+            update.setAction("UPDATE");
+            try {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(update);
+                else context.startService(update);
+            } catch (RuntimeException ignored) {
+                // The saved setting is applied the next time the overlay starts.
+            }
+        }
     }
 
     private void loadSettings() {
