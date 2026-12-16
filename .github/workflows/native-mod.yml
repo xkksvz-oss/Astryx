@@ -1,0 +1,84 @@
+name: ASTRYX native modules
+
+on:
+  push:
+    branches:
+      - "work/**"
+    paths:
+      - "tools/**"
+      - "native/**"
+      - ".github/workflows/native-mod.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-native-mod:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ASTRYX
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned BedrockTools source
+        uses: actions/checkout@v4
+        with:
+          repository: QYCottage/BedrockTools
+          ref: 4e44324d215987e1bef5cbe249151c844b678d1d
+          path: third_party/BedrockTools
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+
+      - name: Set up Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+          link-to-sdk: true
+
+      - name: Prepare ASTRYX native module allowlist
+        run: python tools/prepare_native_mod.py third_party/BedrockTools
+
+      - name: Build ARM64 native module package
+        working-directory: third_party/BedrockTools
+        run: |
+          set -euo pipefail
+          xmake f -y -p android -a arm64-v8a -m release \
+            --ndk="$ANDROID_NDK_HOME" --ndk_sdkver=28 --ndk_stdcxx=c++_shared
+          xmake -r -y
+          PACKAGE="$(find . -type f -name 'BedrockTools.mcmod' -print -quit)"
+          test -n "$PACKAGE"
+          python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
+          mkdir -p ../../native/build
+          cp "$PACKAGE" ../../native/build/ASTRYX-native-arm64.mcmod
+          unzip -t ../../native/build/ASTRYX-native-arm64.mcmod
+
+      - name: Validate native package manifest and required modules
+        run: |
+          python - <<'PY'
+          import json
+          import zipfile
+          path = "native/build/ASTRYX-native-arm64.mcmod"
+          with zipfile.ZipFile(path) as archive:
+              manifest = json.loads(archive.read("manifest.json"))
+              assert manifest["type"] == "preload-native"
+              assert manifest["entry"] == "libBedrockTools.so"
+              assert manifest["minecraft_versions"] == ["1.26.7x.x"]
+              assert "libBedrockTools.so" in archive.namelist()
+              assert "THIRD_PARTY_NOTICES.txt" in archive.namelist()
+          print("Native package structure validated. Target: Bedrock 1.26.7x.x")
+          PY
+
+      - name: Upload native module package for validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: astryx-native-arm64-bedrock-1.26.7x
+          path: native/build/ASTRYX-native-arm64.mcmod
+          if-no-files-found: error
