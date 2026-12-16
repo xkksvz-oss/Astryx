@@ -105,13 +105,6 @@ public class MainActivity extends Activity {
         );
         subtitle.setGravity(Gravity.CENTER);
 
-        TextView creator = label("Afterdarkz1 💧", 15, INK, true);
-        creator.setGravity(Gravity.CENTER);
-        creator.setPadding(0, dp(22), 0, dp(3));
-
-        TextView credit = label("by Afterdarkz1  •  @afterdarkz11", 12, MUTED, false);
-        credit.setGravity(Gravity.CENTER);
-
         TextView enter = label("ENTRAR A ASTRYX   ›", 14, Color.WHITE, true);
         enter.setGravity(Gravity.CENTER);
         enter.setPadding(dp(24), dp(14), dp(24), dp(14));
@@ -122,8 +115,6 @@ public class MainActivity extends Activity {
         panel.addView(emblem);
         panel.addView(title);
         panel.addView(subtitle);
-        panel.addView(creator);
-        panel.addView(credit);
         panel.addView(enter, enterParams);
 
         FrameLayout.LayoutParams panelParams =
@@ -196,11 +187,7 @@ public class MainActivity extends Activity {
         TextView logo = label("✦  ASTRYX", 27, INK, true);
         logo.setGravity(Gravity.CENTER);
 
-        TextView credit = label("Afterdarkz1 💧   •   by Afterdarkz1", 12, MUTED, false);
-        credit.setGravity(Gravity.CENTER);
-
         header.addView(logo);
-        header.addView(credit);
         header.setPadding(0, dp(4), 0, dp(16));
         root.addView(header);
 
@@ -264,7 +251,6 @@ public class MainActivity extends Activity {
 
     private void renderPage(String page) {
         if (page.equals("Home")) {
-            addHero("Panel principal", "Selecciona una sección para configurar ASTRYX.");
             addNavCard("HUD", "FPS, CPS, Ping, Armor HUD, Tab List y más", "HUD");
             addNavCard("Visual", "Preferencias de apariencia y vista", "Visual");
             addNavCard("Movement & Controls", "Controles y ajustes de movimiento", "Movement");
@@ -272,8 +258,7 @@ public class MainActivity extends Activity {
             addNavCard("Info", "Versión, autor y enlaces", "Info");
             addNote("Los interruptores guardan tus preferencias. Las funciones que necesitan datos del juego requieren una integración con Minecraft Bedrock.");
         } else if (page.equals("Info")) {
-            addHero("ASTRYX", "Afterdarkz1 💧");
-            addRow("Creator", "by Afterdarkz1");
+            addHero("ASTRYX", "made Afterdarkz1");
             addRow("TikTok", "@afterdarkz11");
             addRow("Client version", "0.1.0 (prototype)");
             addRow("Minecraft", "Integración pendiente");
@@ -367,6 +352,7 @@ public class MainActivity extends Activity {
         String name = nativeModuleName(index);
 
         LinearLayout row = card();
+        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout texts = new LinearLayout(this);
