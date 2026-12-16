@@ -42,13 +42,6 @@ jobs:
             sed -i '/android\\.aapt2FromMavenOverride=/d' ASTRYX/gradle.properties
           fi
 
-      - name: Inspect native module implementation map
-        run: |
-          echo "=== Native and Android source files ==="
-          find ASTRYX -type f \\( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name '*.java' -o -name '*.kt' \\) | sort
-          echo "=== Module registry and pending feature references ==="
-          grep -RniE 'ModuleManager|nativeModule|FPS|CPS|Armor HUD|Keystrokes|Item Counter|Tab List|Block Outline|Glint Editor|Motion Blur|Freelook|Auto Sprint|Zoom' ASTRYX --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.java' --include='*.kt' | head -n 240 || true
-
       - name: Apply ASTRYX interface updates
         run: |
           ROOT="$(find repository -mindepth 1 -maxdepth 1 -type d | head -n 1)"
