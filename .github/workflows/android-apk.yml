@@ -45,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git -C ASTRYX init -b work/unpacked
+          git -C ASTRYX init --object-format=sha1 -b work/unpacked
           git -C ASTRYX config user.name "github-actions[bot]"
           git -C ASTRYX config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C ASTRYX add -A
@@ -60,6 +60,14 @@ jobs:
           cat ASTRYX/android/app/src/main/java/com/afterdarkz/astrx/MainActivity.java
           echo "=== NATIVE BRIDGE ==="
           cat ASTRYX/android/app/src/main/cpp/native_bridge.cpp
+          echo "=== MODULE MANAGER ==="
+          cat ASTRYX/src/core/ModuleManager.cpp
+          echo "=== MODULE MANAGER HEADER ==="
+          cat ASTRYX/include/core/ModuleManager.hpp
+          echo "=== CONFIG MANAGER ==="
+          cat ASTRYX/src/core/ConfigManager.cpp
+          echo "=== PROFILE MANAGER ==="
+          cat ASTRYX/src/profiles/ProfileManager.cpp
           echo "=== MANIFEST ==="
           cat ASTRYX/android/app/src/main/AndroidManifest.xml
           echo "=== CMAKE ==="
