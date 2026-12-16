@@ -77,6 +77,9 @@ jobs:
         with:
           xmake-version: "2.9.9"
 
+      - name: Validate ASTRYX build scripts
+        run: python -m py_compile tools/prepare_integrated_launcher.py tools/prepare_native_mod.py tools/add_native_notice.py
+
       - name: Build ASTRYX ARM64 native package
         working-directory: third_party/BedrockTools
         run: |
@@ -97,7 +100,17 @@ jobs:
           python tools/prepare_integrated_launcher.py launcher-src
           RUNTIME="launcher-src/app/src/main/java/org/levimc/launcher/core/minecraft/MinecraftRuntimePreparer.kt"
           grep -q 'installBundledAstryxMod(context, version, modManager, listener, trace)' "$RUNTIME"
-          grep -q '"minecraft_versions":' launcher-src/app/src/main/assets/astryx/ASTRYX.levipack || true
+          python - <<'PY'
+          import json, zipfile
+          path = 'launcher-src/app/src/main/assets/astryx/ASTRYX.levipack'
+          with zipfile.ZipFile(path) as archive:
+              manifest = json.loads(archive.read('manifest.json'))
+              assert manifest['type'] == 'preload-native'
+              assert manifest['entry'] == 'libBedrockTools.so'
+              assert manifest['minecraft_versions'] == ['1.26.60.4']
+              assert 'THIRD_PARTY_NOTICES.txt' in archive.namelist()
+          print('ASTRYX native package is pinned to Minecraft 1.26.60.4.')
+          PY
           test -s launcher-src/app/src/main/assets/astryx/ASTRYX.levipack
           test -s launcher-src/app/src/main/assets/licenses/LICENSE-LeviLauncher-Apache-2.0.txt
 
