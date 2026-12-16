@@ -86,12 +86,13 @@ INSTALLER = r'''
                 }
             }
 
-            staging = File(modsRoot, ".$targetName.staging")
-            if (staging.exists() && !staging.deleteRecursively()) {
-                throw java.io.IOException("Cannot clear ${staging.absolutePath}")
+            val stageDir = File(modsRoot, ".$targetName.staging")
+            staging = stageDir
+            if (stageDir.exists() && !stageDir.deleteRecursively()) {
+                throw java.io.IOException("Cannot clear ${stageDir.absolutePath}")
             }
-            if (!staging.mkdirs()) {
-                throw java.io.IOException("Cannot create ${staging.absolutePath}")
+            if (!stageDir.mkdirs()) {
+                throw java.io.IOException("Cannot create ${stageDir.absolutePath}")
             }
 
             val extracted = linkedSetOf<String>()
@@ -115,8 +116,8 @@ INSTALLER = r'''
                         throw SecurityException("Duplicate ASTRYX package entry: $name")
                     }
 
-                    val output = File(staging, name)
-                    val stagingPrefix = staging.canonicalPath + File.separator
+                    val output = File(stageDir, name)
+                    val stagingPrefix = stageDir.canonicalPath + File.separator
                     if (!output.canonicalPath.startsWith(stagingPrefix)) {
                         throw SecurityException("ASTRYX package path escaped its staging directory")
                     }
@@ -144,23 +145,23 @@ INSTALLER = r'''
                 throw java.io.IOException("ASTRYX package is incomplete: ${missing.joinToString()}")
             }
 
-            val manifestFile = File(staging, "manifest.json")
+            val manifestFile = File(stageDir, "manifest.json")
             val manifest = org.json.JSONObject(manifestFile.readText())
             if (manifest.optString("type") != "preload-native" ||
                 manifest.optString("entry") != "libBedrockTools.so") {
                 throw java.io.IOException("ASTRYX native package manifest is not supported")
             }
             val packageVersion = manifest.optString("version", packageVersionFallback)
-            if (!File(staging, "libBedrockTools.so").isFile ||
-                File(staging, "libBedrockTools.so").length() < 4096L) {
+            if (!File(stageDir, "libBedrockTools.so").isFile ||
+                File(stageDir, "libBedrockTools.so").length() < 4096L) {
                 throw java.io.IOException("ASTRYX native library is missing or invalid")
             }
-            File(staging, markerName).writeText(packageVersion)
+            File(stageDir, markerName).writeText(packageVersion)
 
             if (target.exists() && !target.deleteRecursively()) {
                 throw java.io.IOException("Cannot replace the previous ASTRYX package")
             }
-            if (!staging.renameTo(target)) {
+            if (!stageDir.renameTo(target)) {
                 throw java.io.IOException("Cannot atomically install the ASTRYX package")
             }
             staging = null
