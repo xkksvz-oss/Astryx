@@ -47,10 +47,12 @@ jobs:
           ROOT="$(find repository -mindepth 1 -maxdepth 1 -type d | head -n 1)"
           test -f "$ROOT/overrides/MainActivity.java"
           test -f "$ROOT/overrides/MinecraftBridge.java"
+          test -f "$ROOT/overrides/HudOverlayService.java"
           SOURCE_DIR="ASTRYX/android/app/src/main/java/com/afterdarkz/astrx"
           mkdir -p "$SOURCE_DIR"
           cp "$ROOT/overrides/MainActivity.java" "$SOURCE_DIR/MainActivity.java"
           cp "$ROOT/overrides/MinecraftBridge.java" "$SOURCE_DIR/MinecraftBridge.java"
+          cp "$ROOT/overrides/HudOverlayService.java" "$SOURCE_DIR/HudOverlayService.java"
           MANIFEST="ASTRYX/android/app/src/main/AndroidManifest.xml"
           test -f "$MANIFEST"
           python3 - "$MANIFEST" <<'PY'
@@ -61,19 +63,47 @@ jobs:
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           tree = ET.parse(path)
           root = tree.getroot()
+          permissions = (
+              "android.permission.SYSTEM_ALERT_WINDOW",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+              "android.permission.POST_NOTIFICATIONS",
+          )
+          existing = {node.get(android + "name") for node in root.findall("uses-permission")}
+          for permission in permissions:
+              if permission not in existing:
+                  node = ET.Element("uses-permission")
+                  node.set(android + "name", permission)
+                  root.insert(0, node)
           queries = root.find("queries")
           if queries is None:
               queries = ET.Element("queries")
               root.insert(0, queries)
           package_name = "com.mojang.minecraftpe"
-          exists = any(item.get(android + "name") == package_name for item in queries.findall("package"))
-          if not exists:
+          visible = any(item.get(android + "name") == package_name for item in queries.findall("package"))
+          if not visible:
               package = ET.SubElement(queries, "package")
               package.set(android + "name", package_name)
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("AndroidManifest.xml has no application element")
+          service_name = "com.afterdarkz.astrx.HudOverlayService"
+          service = next((s for s in app.findall("service") if s.get(android + "name") == service_name), None)
+          if service is None:
+              service = ET.SubElement(app, "service")
+          service.set(android + "name", service_name)
+          service.set(android + "exported", "false")
+          service.set(android + "foregroundServiceType", "specialUse")
+          property_name = "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          prop = next((p for p in service.findall("property") if p.get(android + "name") == property_name), None)
+          if prop is None:
+              prop = ET.SubElement(service, "property")
+          prop.set(android + "name", property_name)
+          prop.set(android + "value", "User-enabled floating visual HUD overlay for Minecraft Bedrock")
           tree.write(path, encoding="utf-8", xml_declaration=True)
-          print("Minecraft package visibility declared.")
+          print("Minecraft package visibility and ASTRYX HUD service declared.")
           PY
-          echo "ASTRYX UI and Minecraft bridge overlays applied."
+          echo "ASTRYX interface, Minecraft bridge and live HUD overlay applied."
 
       - name: Set up Java
         uses: actions/setup-java@v4
