@@ -1,7 +1,6 @@
 package com.afterdarkz.astrx;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -43,7 +42,7 @@ public final class MinecraftBridge {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(launchIntent);
             return true;
-        } catch (ActivityNotFoundException | RuntimeException error) {
+        } catch (RuntimeException error) {
             return false;
         }
     }
@@ -93,7 +92,7 @@ public final class MinecraftBridge {
                 view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 activity.startActivity(view);
                 return true;
-            } catch (ActivityNotFoundException | RuntimeException ignored) {
+            } catch (RuntimeException ignored) {
                 // Try the next compatible content type.
             }
         }
@@ -106,7 +105,7 @@ public final class MinecraftBridge {
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(share);
             return true;
-        } catch (ActivityNotFoundException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             return false;
         }
     }
