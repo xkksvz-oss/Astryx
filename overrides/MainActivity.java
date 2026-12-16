@@ -368,6 +368,8 @@ public class MainActivity extends Activity {
             addHero(heading, "Módulos de " + heading);
 
             if (page.equals("HUD")) {
+                addHudOverlaySwitch("Crosshair", "Mira centrada sobre el juego", "crosshair", true);
+                addHudOverlaySwitch("Session Timer", "Cronómetro desde que activas ASTRYX HUD", "session_timer", false);
                 addActionCard("ACTIVAR HUD EN PANTALLA", "Permite dibujar la mira y el cronómetro sobre Minecraft", this::requestHudOverlay);
                 addActionCard("DETENER HUD EN PANTALLA", "Desactivar el HUD superpuesto", this::stopHudOverlay);
                 addNote("Funciones operativas de esta versión: mira centrada y cronómetro de sesión. Abre el botón ✦ flotante para encenderlas o apagarlas.");
@@ -484,6 +486,30 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void addHudOverlaySwitch(String title, String subtitle, String key, boolean defaultValue) {
+        LinearLayout row = card();
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(label(title, 15, INK, true));
+        texts.addView(label(subtitle, 11, MUTED, false));
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+
+        SharedPreferences hudPrefs = getSharedPreferences("astryx_hud", MODE_PRIVATE);
+        Switch toggle = new Switch(this);
+        toggle.setChecked(hudPrefs.getBoolean(key, defaultValue));
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            HudOverlayService.setSetting(this, key, checked);
+            if (checked && !Settings.canDrawOverlays(this)) {
+                requestHudOverlay();
+            }
+        });
+        row.addView(toggle);
+        content.addView(row, cardParams());
+    }
+
     private void addModuleRow(int index) {
         String name = nativeModuleName(index);
 
@@ -502,6 +528,8 @@ public class MainActivity extends Activity {
         boolean initial = prefs.getBoolean("module:" + name, nativeModuleEnabled(index));
         toggle.setChecked(initial);
         nativeSetModuleEnabled(name, initial);
+        toggle.setEnabled(false);
+        toggle.setAlpha(0.45f);
 
         toggle.setOnCheckedChangeListener((button, checked) -> {
             nativeSetModuleEnabled(name, checked);
