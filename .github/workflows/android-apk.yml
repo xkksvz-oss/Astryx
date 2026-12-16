@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -40,6 +40,17 @@ jobs:
           if [ -f ASTRYX/gradle.properties ]; then
             sed -i '/android\\.aapt2FromMavenOverride=/d' ASTRYX/gradle.properties
           fi
+
+      - name: Publish unpacked source tree for direct editing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git -C ASTRYX init -b work/unpacked
+          git -C ASTRYX config user.name "github-actions[bot]"
+          git -C ASTRYX config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C ASTRYX add -A
+          git -C ASTRYX commit -m "chore: unpack ASTRYX Android source"
+          git -C ASTRYX push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/work/unpacked
 
       - name: Inspect Android source layout
         run: |
