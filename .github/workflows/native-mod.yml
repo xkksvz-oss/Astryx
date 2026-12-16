@@ -68,14 +68,14 @@ jobs:
           python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
           mkdir -p ../../native/build
           cp "$PACKAGE" ../../native/build/ASTRYX-native-arm64.levipack
-          unzip -t ../../native/build/ASTRYX-native-arm64.mcmod
+          unzip -t ../../native/build/ASTRYX-native-arm64.levipack
 
       - name: Validate native package manifest and required modules
         run: |
           python - <<'PY'
           import json
           import zipfile
-          path = "native/build/ASTRYX-native-arm64.mcmod"
+          path = "native/build/ASTRYX-native-arm64.levipack"
           with zipfile.ZipFile(path) as archive:
               manifest = json.loads(archive.read("manifest.json"))
               assert manifest["type"] == "preload-native"
@@ -90,6 +90,6 @@ jobs:
       - name: Upload native module package for validation
         uses: actions/upload-artifact@v4
         with:
-          name: astryx-native-arm64-bedrock-1.26.7x
-          path: native/build/ASTRYX-native-arm64.mcmod
+          name: astryx-native-arm64-bedrock-1.26.60
+          path: native/build/ASTRYX-native-arm64.levipack
           if-no-files-found: error
