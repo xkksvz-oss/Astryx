@@ -1,36 +1,29 @@
-# ASTRYX native runtime work
+# ASTRYX native runtime
 
-This directory contains the first native-module build path for ASTRYX. It is
-not a standalone Minecraft launcher yet.
+ASTRYX builds its native HUD module as a LeviPack and loads it through the Android Preloader runtime hosted in the Minecraft process.
 
-## Native module source
+## Sources
 
-The build pins the open-source BedrockTools tree at:
+- [BedrockTools](https://github.com/QYCottage/BedrockTools), commit `3de9a7d641c8222a9bf536d828449a27b58cd20a`.
+- [LeviLauncher-Android](https://github.com/LiteLDev/LeviLauncher-Android), commit `b2be0e4bf9c44631a24d595f4c900ffed12e637c`.
+- [Preloader Android](https://github.com/LiteLDev/preloader-android), commit `cc08b40a31471d3e2dedb267f5f17b28da2b0604`.
 
-- Repository: https://github.com/QYCottage/BedrockTools
-- Commit: `4e44324d215987e1bef5cbe249151c844b678d1d`
-- License: MIT (the package embeds the original notice)
-- Author credit: RadiantByte
+BedrockTools is MIT licensed and retains attribution to RadiantByte. LeviLauncher-Android is Apache-2.0 licensed; its license is packaged in the APK assets.
 
-The preparation script keeps a reviewed allowlist of visual/HUD modules and
-removes registrations for player automation, inventory automation, and other
-nonessential modules. The first required native controls are Armor HUD,
-Keystrokes, Ping Counter, Tab List, and Zoom.
+## Target version
 
-## Compatibility
+The bundled native package is pinned to Minecraft Bedrock **1.26.60.4** in `manifest.json`. The runtime loader skips it on other versions. Native signatures and offsets must not be assumed compatible with another Bedrock build.
 
-This pinned source declares Minecraft Bedrock `1.26.7x.x`. It must not be
-loaded on `1.26.60.4` or another version outside that family. The 1.26.60
-runtime needs a separate version-specific build and validation of its native
-signatures/offsets before it can be enabled.
+## In-process startup
 
-## Important runtime constraint
+The integrated launcher imports and prepares the selected official Minecraft instance. In `MinecraftRuntimePreparer`, ASTRYX installs its packaged `.levipack` into the version's `mods` directory after `ModManager.setCurrentVersion()` and before `ModNativeLoader.loadEnabledSoMods()`.
 
-A `.mcmod` file is a native mod package, not an APK and not a launcher. It
-needs a compatible Android host which loads Preloader in the Minecraft game
-process. The existing ASTRYX shell currently launches the official Minecraft
-app externally; that launch path cannot load an in-process native module.
+The launcher loads Preloader, loads the native module library, registers it with the mod manager, then enables loaded modules before calling Mojang's `MainActivity.onCreate()`. This is the required same-process host architecture; a normal external launch intent or a floating Android overlay cannot provide it.
 
-The standalone ASTRYX launcher migration is therefore a separate required
-stage. No native module should be marked as working until it has been enabled
-and visually/functionally checked in the intended Bedrock build on-device.
+## Modules retained
+
+The native module preparation script keeps the reviewed HUD and visual allowlist, including FPS, Armor HUD, Keystrokes, Ping Counter, Tab List and Zoom. It excludes unapproved registrations, including player/combat automation.
+
+## Validation status
+
+The native package has compiled successfully as ARM64 and passed ZIP/manifest validation in GitHub Actions. The integrated Android APK workflow is separate. Neither CI result substitutes for an actual device test in Minecraft 1.26.60.4.
