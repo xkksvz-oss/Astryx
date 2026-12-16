@@ -152,6 +152,8 @@ public final class HudOverlayService extends Service {
             PixelFormat.TRANSLUCENT
         );
         canvasParams.gravity = Gravity.TOP | Gravity.START;
+        // Stay below Android's default obscuring-opacity limit so game touches pass through.
+        canvasParams.alpha = 0.75f;
         try {
             windowManager.addView(hudCanvas, canvasParams);
         } catch (RuntimeException error) {
