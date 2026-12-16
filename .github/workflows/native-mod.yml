@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout ASTRYX
         uses: actions/checkout@v4
+        with:
+          ref: work/native-mod-runtime
 
       - name: Checkout pinned BedrockTools source
         uses: actions/checkout@v4
