@@ -200,6 +200,71 @@ def add_fps_counter(root: Path, registry: Path) -> None:
     registry.write_text(content, encoding="utf-8")
 
 
+
+def make_ping_counter_truthful(root: Path) -> None:
+    header = root / "src/modules/hud/pingcounter.hpp"
+    source = root / "src/modules/hud/pingcounter.cpp"
+    if not header.is_file() or not source.is_file():
+        raise FileNotFoundError("Pinned BedrockTools Ping Counter source is missing")
+
+    h = header.read_text(encoding="utf-8")
+    s = source.read_text(encoding="utf-8")
+
+    def replace_one(content: str, old: str, new: str, label: str) -> str:
+        count = content.count(old)
+        if count != 1:
+            raise RuntimeError(f"{label}: expected one anchor, found {count}")
+        return content.replace(old, new, 1)
+
+    h = replace_one(
+        h,
+        '#pragma once\n\n#include "../Module.hpp"\n',
+        '#pragma once\n\n#include "../Module.hpp"\n#include <atomic>\n',
+        "Ping Counter atomic include",
+    )
+    h = replace_one(
+        h,
+        "    int m_ping = 0;\n",
+        "    std::atomic_int m_ping{0};\n    std::atomic_bool m_pingValid{false};\n",
+        "Ping Counter measurement state",
+    )
+    s = replace_one(
+        s,
+        "            g_pingMod->m_ping = avgPing;\n",
+        "            g_pingMod->m_ping.store(avgPing, std::memory_order_relaxed);\n"
+        "            g_pingMod->m_pingValid.store(true, std::memory_order_release);\n",
+        "Ping Counter measured value update",
+    )
+    s = replace_one(
+        s,
+        "void PingCounterModule::onEnable() {\n    applyPatch();\n}\n",
+        "void PingCounterModule::onEnable() {\n"
+        "    m_pingValid.store(false, std::memory_order_release);\n"
+        "    applyPatch();\n"
+        "}\n",
+        "Ping Counter enable reset",
+    )
+    s = replace_one(
+        s,
+        "void PingCounterModule::onDisable() {\n}\n",
+        "void PingCounterModule::onDisable() {\n"
+        "    m_pingValid.store(false, std::memory_order_release);\n"
+        "}\n",
+        "Ping Counter disable reset",
+    )
+    s = replace_one(
+        s,
+        '    std::string text = "Ping: " + std::to_string(m_ping) + " ms";\n',
+        '    const bool valid = m_pingValid.load(std::memory_order_acquire);\n'
+        '    const int ping = m_ping.load(std::memory_order_relaxed);\n'
+        '    const std::string text = valid ? ("Ping: " + std::to_string(ping) + " ms") : "Ping: --";\n',
+        "Ping Counter avoid fabricated zero",
+    )
+    header.write_text(h, encoding="utf-8")
+    source.write_text(s, encoding="utf-8")
+    print("Prepared Ping Counter to show -- until a live RakNet measurement arrives.")
+
+
 def restrict_registry(registry: Path) -> None:
     content = registry.read_text(encoding="utf-8")
     registration = re.compile(r"registry\.emplace<([A-Za-z0-9_]+)>\(\);")
@@ -248,6 +313,7 @@ def main() -> int:
         raise RuntimeError("Pinned source does not contain the expected native LeviPack packager")
     replace_metadata(header)
     add_fps_counter(root, registry)
+    make_ping_counter_truthful(root)
     restrict_registry(registry)
     print("Prepared ASTRYX native mod source; target Bedrock: 1.26.60.x")
     return 0
