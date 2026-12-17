@@ -26,7 +26,9 @@ This is an in-process runtime, not an external overlay that attempts to attach t
 - Android APK build: completed successfully in GitHub Actions (ARM64, package ID `com.afterdarkz.astryx`).
 - Native package: embedded in the APK and pinned to Minecraft Bedrock 1.26.60.4.
 - Device/gameplay test: still required on a physical Android device. CI proves compilation and packaging, not that every module has been exercised in-game.
-- UI note: this first integrated build uses the LeviLauncher host screens with ASTRYX branding; the full custom ASTRYX ClickGUI migration remains separate.
+- In-game ClickGUI: ASTRYX now generates its custom white/gold HUD, Visual, Movement, Apps, Info and Conf menu as a View attached to the real MinecraftActivity. It reads the native registry and sends module toggles/config changes through the existing ExternalModBridge JNI API. Slot Manager uses the host's existing Hotbar Slot control.
+- Render/input note: the ClickGUI is an in-process Android View over the Minecraft activity, while native HUD modules use Preloader's existing draw-command layer. It is not a replacement GL renderer injected into Bedrock's OpenGL pipeline.
+- Apollon report: used only to map init/resize/frame/touch/shutdown lifecycle. Its native library and unknown hooks were not copied; see [docs/APOLLON_REFERENCE.md](docs/APOLLON_REFERENCE.md).
 
 ## Build artifact
 
