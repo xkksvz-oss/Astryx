@@ -57,7 +57,7 @@ or absent configuration entries are not replaced with decorative controls.
 Module categories are filtered to the reviewed HUD/visual allowlist produced
 by `tools/prepare_native_mod.py`.
 
-The View follows the host activity lifecycle: the manager opens/closes it,
+The panel follows the host activity lifecycle: the manager opens/closes it,
 hides it when the activity pauses, and removes it during overlay cleanup.
 Android handles its touch stream; configuration and toggle actions use the
 verified Java/JNI/Preloader interfaces. The host's existing HUD render loop
