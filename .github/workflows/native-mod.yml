@@ -1,14 +1,6 @@
-name: ASTRYX native modules
+name: LEGACY — BedrockTools Preloader package (manual only)
 
 on:
-  push:
-    branches:
-      - "work/**"
-    paths:
-      - "tools/prepare_native_mod.py"
-      - "tools/add_native_notice.py"
-      - "native/**"
-      - ".github/workflows/native-mod.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,7 +19,7 @@ jobs:
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           TOKEN_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
           git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${TOKEN_B64}"
-          git fetch --no-tags --depth=1 origin "refs/heads/work/native-mod-runtime"
+          git fetch --no-tags --depth=1 origin "refs/heads/${GITHUB_REF_NAME}"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse --show-object-format)" = "sha256"
 
