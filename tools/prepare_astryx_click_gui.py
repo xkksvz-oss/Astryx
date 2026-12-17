@@ -68,7 +68,7 @@ def adapt_java_source(source: str) -> str:
     add_anchor = '            root.addView(this, new FrameLayout.LayoutParams('
     if lines.count(add_anchor) != 1: raise RuntimeError('ASTRYX show: addView anchor mismatch')
     idx = lines.index(add_anchor) - 1
-    lines[idx:idx + 7] = [
+    lines[idx:idx + 5] = [
         '        if (getParent() == null) {',
         '            try {',
         '                windowManager.addView(this, params);',
