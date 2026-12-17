@@ -64,6 +64,15 @@ renderer into Bedrock's own internal render pass. Therefore ASTRYX keeps the
 existing in-activity panel and native Preloader drawing path rather than
 assuming a GL hook that has not been verified for this game build.
 
+The native runtime also has to recognize the process that hosts Minecraft.
+This matters because ASTRYX changes the application ID from the upstream
+`org.levimc.launcher` to `com.afterdarkz.astryx`. The build preparation now
+patches BedrockTools' `Runtime::launcherContext()` to accept both
+`com.afterdarkz.astryx` and `com.afterdarkz.astryx:minecraft`; CI checks
+that those exact process identities are present. Without this change, the
+native library could be loaded while its runtime deliberately skipped the
+launcher process and never installed game hooks.
+
 ## Modules that are actually wired in this build
 
 The build allowlist includes HUD and visual modules. The required entries
