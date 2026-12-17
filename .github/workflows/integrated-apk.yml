@@ -78,7 +78,7 @@ jobs:
           xmake-version: "2.9.9"
 
       - name: Validate ASTRYX build scripts
-        run: python -m py_compile tools/prepare_integrated_launcher.py tools/prepare_native_mod.py tools/add_native_notice.py
+        run: python -m py_compile tools/prepare_integrated_launcher.py tools/prepare_astryx_click_gui.py tools/prepare_native_mod.py tools/add_native_notice.py
 
       - name: Build ASTRYX ARM64 native package
         working-directory: third_party/BedrockTools
@@ -98,6 +98,12 @@ jobs:
         run: |
           set -euo pipefail
           python tools/prepare_integrated_launcher.py launcher-src
+          GUI="launcher-src/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/AstryxClickGui.java"
+          OVERLAY_MANAGER="launcher-src/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/InbuiltOverlayManager.java"
+          test -s "$GUI"
+          grep -q 'class AstryxClickGui extends View' "$GUI"
+          grep -q 'ExternalModBridge.toggleExternalMod' "$GUI"
+          grep -q 'getOrCreateAstryxClickGui' "$OVERLAY_MANAGER"
           RUNTIME="launcher-src/app/src/main/java/org/levimc/launcher/core/minecraft/MinecraftRuntimePreparer.kt"
           grep -q 'installBundledAstryxMod(context, version, modManager, listener, trace)' "$RUNTIME"
           python - <<'PY'
