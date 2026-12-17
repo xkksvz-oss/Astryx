@@ -176,6 +176,52 @@ def add_slot_manager_controls(source: str) -> str:
         ''
     ]
     return '\n'.join(lines) + '\n'
+def filter_unbacked_config_controls(source: str) -> str:
+    source = replace_once(source,
+        'import java.util.ArrayList;\nimport java.util.List;\nimport java.util.Locale;',
+        'import java.util.ArrayList;\nimport java.util.HashMap;\nimport java.util.HashSet;\nimport java.util.List;\nimport java.util.Locale;\nimport java.util.Map;\nimport java.util.Set;',
+        'native config key collection imports')
+    source = replace_once(source,
+        '        String category;\n    }',
+        '        String category;\n        final Set<String> configKeys = new HashSet<>();\n        final Map<String, String> configValues = new HashMap<>();\n    }',
+        'ModuleEntry native config values')
+    source = replace_once(source,
+        '                entry.description = object.optString("description", "");\n                entry.enabled = enabled;',
+        '                entry.description = object.optString("description", "");\n                JSONArray nativeConfigs = object.optJSONArray("configs");\n                if (nativeConfigs != null) {\n                    for (int configIndex = 0; configIndex < nativeConfigs.length(); configIndex++) {\n                        JSONObject nativeConfig = nativeConfigs.optJSONObject(configIndex);\n                        if (nativeConfig == null) continue;\n                        String configKey = nativeConfig.optString("key", "");\n                        if (!configKey.isEmpty()) {\n                            entry.configKeys.add(configKey);\n                            entry.configValues.put(configKey, nativeConfig.optString("current_value", nativeConfig.optString("default_value", "")));\n                        }\n                    }\n                }\n                entry.enabled = enabled;',
+        'load native module configuration keys')
+    source = replace_once(source,
+        '    private boolean hasConfig(String moduleId, JSONObject module) {',
+        '    private boolean hasConfig(String moduleId, JSONObject module) {\n        Set<String> nativeKeys = new HashSet<>();\n        JSONArray nativeConfigs = module.optJSONArray("configs");\n        if (nativeConfigs != null) {\n            for (int i = 0; i < nativeConfigs.length(); i++) {\n                JSONObject config = nativeConfigs.optJSONObject(i);\n                if (config != null) {\n                    String key = config.optString("key", "");\n                    if (!key.isEmpty()) nativeKeys.add(key);\n                }\n            }\n        }',
+        'hasConfig native key setup')
+    source = replace_once(source,
+        '                        String type = node.optString("type", "");\n                        if (isSupportedSetting(type)) return true;',
+        '                        String type = node.optString("type", "");\n                        if (!isSupportedSetting(type)) continue;\n                        if ("toggle_group".equals(type)) {\n                            JSONArray options = node.optJSONArray("options");\n                            if (options == null) continue;\n                            for (int optionIndex = 0; optionIndex < options.length(); optionIndex++) {\n                                JSONObject option = options.optJSONObject(optionIndex);\n                                if (option == null) continue;\n                                String key = option.optString("key", option.optString("value", ""));\n                                if (nativeKeys.contains(key)) return true;\n                            }\n                        } else {\n                            String key = node.optString("key", "");\n                            if (("info".equals(type) || "section".equals(type)) || nativeKeys.contains(key)) {\n                                if (!"info".equals(type) && !"section".equals(type)) return true;\n                            }\n                        }',
+        'hasConfig native key check')
+    source = replace_once(source,
+        '                        String type = node.optString("type", "");\n                        if (!isSupportedSetting(type)) continue;\n                        SettingEntry setting = new SettingEntry();',
+        '                        String type = node.optString("type", "");\n                        if (!isSupportedSetting(type)) continue;\n                        String nodeKey = node.optString("key", "");\n                        if (!"info".equals(type) && !"section".equals(type) && !"toggle_group".equals(type) && !entry.configKeys.contains(nodeKey)) continue;\n                        SettingEntry setting = new SettingEntry();',
+        'filter regular schema settings')
+    source = replace_once(source,
+        '                        setting.value = node.optString("current_value", node.optString("default_value", ""));',
+        '                        setting.value = entry.configValues.containsKey(setting.key) ? entry.configValues.get(setting.key) : node.optString("current_value", node.optString("default_value", ""));',
+        'use native current setting value')
+    source = replace_once(source,
+        '                                    if (optionKey.isEmpty()) continue;\n                                    SettingEntry toggle = new SettingEntry();',
+        '                                    if (optionKey.isEmpty() || !entry.configKeys.contains(optionKey)) continue;\n                                    SettingEntry toggle = new SettingEntry();',
+        'filter group options to registered native keys')
+    source = replace_once(source,
+        '                                    toggle.value = option.optString("current_value", "true");',
+        '                                    toggle.value = entry.configValues.getOrDefault(optionKey, option.optString("current_value", "true"));',
+        'use native group setting values')
+    source = replace_once(source,
+        '            if (settings.isEmpty()) loadLegacySettings(entry.id);',
+        '            settings.removeIf(setting -> ("info".equals(setting.type) || "section".equals(setting.type)) && !hasFollowingNativeSetting(setting));\n            if (settings.isEmpty()) loadLegacySettings(entry.id);',
+        'remove unbacked informational-only schema output')
+    source = replace_once(source,
+        '    private void loadLegacySettings(String moduleId) {',
+        '    private boolean hasFollowingNativeSetting(SettingEntry marker) {\n        int index = settings.indexOf(marker);\n        for (int i = index + 1; i < settings.size(); i++) {\n            String type = settings.get(i).type;\n            if ("section".equals(type)) break;\n            if (!"info".equals(type)) return true;\n        }\n        return false;\n    }\n\n    private void loadLegacySettings(String moduleId) {',
+        'avoid decorative section/info settings')
+    return source
 def patch_overlay_manager(content: str) -> str:
     content = replace_once(
         content,
@@ -270,6 +316,7 @@ def main() -> int:
     ).decode("utf-8")
     java_source = adapt_java_source(java_source)
     java_source = add_slot_manager_controls(java_source)
+    java_source = filter_unbacked_config_controls(java_source)
     gui_path = root / GUI_TARGET
     gui_path.parent.mkdir(parents=True, exist_ok=True)
     gui_path.write_text(java_source, encoding="utf-8")
