@@ -266,6 +266,33 @@ def make_ping_counter_truthful(root: Path) -> None:
     print("Prepared Ping Counter to show -- until a live RakNet measurement arrives.")
 
 
+def allow_astryx_app_process(root: Path) -> None:
+    """Let the pinned BedrockTools runtime recognize ASTRYX's branded app process."""
+    runtime = root / "src/core/Runtime.cpp"
+    if not runtime.is_file():
+        raise FileNotFoundError(f"Expected native runtime source is missing: {runtime}")
+    content = runtime.read_text(encoding="utf-8")
+    old = (
+        '    return std::strcmp(command, "org.levimc.launcher") == 0\n'
+        '        || std::strcmp(command, "org.levimc.launcher:minecraft") == 0\n'
+        '        || std::strcmp(command, "com.mojang.minecraftpe") == 0;'
+    )
+    new = (
+        '    return std::strcmp(command, "org.levimc.launcher") == 0\n'
+        '        || std::strcmp(command, "org.levimc.launcher:minecraft") == 0\n'
+        '        || std::strcmp(command, "com.afterdarkz.astryx") == 0\n'
+        '        || std::strcmp(command, "com.afterdarkz.astryx:minecraft") == 0\n'
+        '        || std::strcmp(command, "com.mojang.minecraftpe") == 0;'
+    )
+    count = content.count(old)
+    if count != 1:
+        raise RuntimeError(
+            f"ASTRYX process identity patch: expected one launcherContext anchor, found {count}"
+        )
+    runtime.write_text(content.replace(old, new, 1), encoding="utf-8")
+    print("Patched BedrockTools launcherContext for com.afterdarkz.astryx.")
+
+
 def restrict_registry(registry: Path) -> None:
     content = registry.read_text(encoding="utf-8")
     registration = re.compile(r"registry\.emplace<([A-Za-z0-9_]+)>\(\);")
@@ -315,6 +342,7 @@ def main() -> int:
     replace_metadata(header)
     add_fps_counter(root, registry)
     make_ping_counter_truthful(root)
+    allow_astryx_app_process(root)
     restrict_registry(registry)
     print("Prepared ASTRYX native mod source; target Bedrock: 1.26.60.x")
     return 0
