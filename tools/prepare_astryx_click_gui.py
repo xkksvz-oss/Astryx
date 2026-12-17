@@ -95,6 +95,10 @@ def adapt_java_source(source: str) -> str:
     ]
     source = '\n'.join(lines) + '\n'
     source = replace_once(source,
+        ' * ASTRYX\'s in-game ClickGUI. It is attached to MinecraftActivity\'s content root,\n * not launched as a separate Activity or SYSTEM_ALERT_WINDOW service. All module',
+        ' * ASTRYX\'s in-game ClickGUI. It is hosted as a touchable TYPE_APPLICATION_PANEL\n * tokened to MinecraftActivity. It does not use SYSTEM_ALERT_WINDOW. All module',
+        'ASTRYX ClickGUI documentation')
+    source = replace_once(source,
         '                entry.name = name;',
         '                entry.name = "ArmorHUD".equalsIgnoreCase(name) ? "Armor" : name;',
         'Armor display label')
