@@ -272,6 +272,21 @@ def add_home_page(source: str) -> str:
     ]
     source = replace_once(source, '    private void drawInfo(Canvas canvas) {', '\n'.join(home) + '\n    private void drawInfo(Canvas canvas) {', 'ASTRYX Home renderer insertion')
     return source
+def track_live_setting_values(source: str) -> str:
+    source = replace_once(source,
+        '    private void loadLegacySettings(String moduleId) {',
+        '    private void rememberSettingValue(String key, String value) {\n        for (ModuleEntry entry : modules) {\n            if (entry.id.equals(editingModuleId)) {\n                entry.configValues.put(key, value);\n                return;\n            }\n        }\n    }\n\n    private void loadLegacySettings(String moduleId) {',
+        'ASTRYX live config state helper')
+    old = '            ExternalModBridge.setExternalModConfig(editingModuleId, setting.key, setting.value);'
+    count = source.count(old)
+    if count != 3:
+        raise RuntimeError(f'ASTRYX setting update: expected 3 value callbacks, found {count}')
+    source = source.replace(old, '            rememberSettingValue(setting.key, setting.value);\n' + old)
+    source = replace_once(source,
+        '            ExternalModBridge.setExternalModConfig(editingModuleId, setting.key, setting.actionValue);',
+        '            rememberSettingValue(setting.key, setting.actionValue);\n            ExternalModBridge.setExternalModConfig(editingModuleId, setting.key, setting.actionValue);',
+        'ASTRYX action setting state')
+    return source
 def patch_overlay_manager(content: str) -> str:
     content = replace_once(
         content,
@@ -368,6 +383,7 @@ def main() -> int:
     java_source = add_slot_manager_controls(java_source)
     java_source = filter_unbacked_config_controls(java_source)
     java_source = add_home_page(java_source)
+    java_source = track_live_setting_values(java_source)
     gui_path = root / GUI_TARGET
     gui_path.parent.mkdir(parents=True, exist_ok=True)
     gui_path.write_text(java_source, encoding="utf-8")
