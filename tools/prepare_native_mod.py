@@ -228,12 +228,39 @@ def make_ping_counter_truthful(root: Path) -> None:
         "    std::atomic_int m_ping{0};\n    std::atomic_bool m_pingValid{false};\n",
         "Ping Counter measurement state",
     )
+    h = replace_one(
+        h,
+        "    void* m_patchTarget = nullptr;\n",
+        "    void* m_patchTarget = nullptr;\n    void* m_hook = nullptr;\n",
+        "Ping Counter hook handle",
+    )
     s = replace_one(
         s,
         "            g_pingMod->m_ping = avgPing;\n",
         "            g_pingMod->m_ping.store(avgPing, std::memory_order_relaxed);\n"
         "            g_pingMod->m_pingValid.store(true, std::memory_order_release);\n",
         "Ping Counter measured value update",
+    )
+    s = replace_one(
+        s,
+        "PingCounterModule::~PingCounterModule() {\n    if (g_pingMod == this) g_pingMod = nullptr;\n}\n",
+        "PingCounterModule::~PingCounterModule() {\n    onDisable();\n    if (g_pingMod == this) g_pingMod = nullptr;\n}\n",
+        "Ping Counter destructor cleanup",
+    )
+    s = replace_one(
+        s,
+        "void PingCounterModule::applyPatch() {\n"
+        "    if (m_patched || !m_patchTarget) return;\n"
+        "    bedrocktools::hooks::install(m_patchTarget, (void*)_update_hook, (void**)&_update_orig);\n"
+        "    m_patched = true;\n"
+        "}\n",
+        "void PingCounterModule::applyPatch() {\n"
+        "    if (m_patched || !m_patchTarget) return;\n"
+        "    auto hook = bedrocktools::hooks::install(m_patchTarget, (void*)_update_hook, (void**)&_update_orig);\n"
+        "    m_hook = hook;\n"
+        "    m_patched = hook != nullptr;\n"
+        "}\n",
+        "Ping Counter verify successful hook installation",
     )
     s = replace_one(
         s,
@@ -249,6 +276,12 @@ def make_ping_counter_truthful(root: Path) -> None:
         "void PingCounterModule::onDisable() {\n}\n",
         "void PingCounterModule::onDisable() {\n"
         "    m_pingValid.store(false, std::memory_order_release);\n"
+        "    if (m_hook) {\n"
+        "        bedrocktools::hooks::remove(static_cast<bedrocktools::hooks::Handle>(m_hook));\n"
+        "        m_hook = nullptr;\n"
+        "        _update_orig = nullptr;\n"
+        "        m_patched = false;\n"
+        "    }\n"
         "    submitDrawCommands(moduleId, {});\n"
         "}\n",
         "Ping Counter disable reset",
