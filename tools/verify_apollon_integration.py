@@ -150,6 +150,18 @@ def verify_native_source(native: Path) -> None:
         "ASTRYX native process identity",
     )
 
+    game_hooks = require_file(native, "src/core/GameHooks.cpp")
+    require_tokens(
+        game_hooks,
+        (
+            "const bool eglHookInstalled = hookEgl();",
+            "&& eglHookInstalled;",
+            "FrameEvent event;",
+            "bus().publish(event);",
+        ),
+        "Bedrock EGL frame callback",
+    )
+
     registry = require_file(native, "src/modules/ModuleRegistry.cpp")
     require_tokens(
         registry,
