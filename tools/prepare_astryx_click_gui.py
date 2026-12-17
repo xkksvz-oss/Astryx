@@ -33,8 +33,31 @@ def adapt_java_source(source: str) -> str:
     source = '\n'.join(lines) + '\n'
     source = replace_once(source,
         '    private final Activity activity;',
-        '    private final Activity activity;\n    private final WindowManager windowManager;\n    private boolean isShowing = false;\n    public boolean isShowing() { return isShowing; }',
+        '    private final Activity activity;\n    private final WindowManager windowManager;\n    private boolean isShowing = false;',
         'ASTRYX WindowManager field')
+    # Reuse the template's existing visibility API and make it report the state
+    # owned by the WindowManager attachment below. The previous generator inserted
+    # a second isShowing() method, which made javac fail.
+    lines = source.splitlines()
+    getters = [i for i, line in enumerate(lines) if line.strip().startswith('public boolean isShowing()')]
+    if len(getters) != 1:
+        raise RuntimeError(f'ASTRYX visibility getter: expected one existing method, found {len(getters)}')
+    start = getters[0]
+    depth = 0
+    end = None
+    for i in range(start, len(lines)):
+        depth += lines[i].count('{') - lines[i].count('}')
+        if i > start and depth == 0:
+            end = i
+            break
+    if end is None:
+        raise RuntimeError('ASTRYX visibility getter: method body is unbalanced')
+    lines[start:end + 1] = [
+        '    public boolean isShowing() {',
+        '        return isShowing;',
+        '    }'
+    ]
+    source = '\\n'.join(lines) + '\\n'
     source = replace_once(source,
         '        this.activity = activity;',
         '        this.activity = activity;\n        this.windowManager = (WindowManager) activity.getSystemService(Activity.WINDOW_SERVICE);',
