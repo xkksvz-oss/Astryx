@@ -255,11 +255,11 @@ def add_home_page(source: str) -> str:
         '        drawText(canvas, modulesAvailable ? "PUENTE NATIVO CONECTADO" : "ESPERANDO PRELOADER", status.left + dp(12), status.top + dp(20), dp(8), modulesAvailable ? GOLD : MUTED, true);',
         '        drawText(canvas, modules.size() + " módulos compatibles registrados", status.left + dp(12), status.top + dp(38), dp(8), INK, false);',
         '        drawText(canvas, "Abre HUD, VISUAL o MOVEMENT para administrar los módulos.", contentLeft, y + dp(188), dp(8), MUTED, false);',
-        '        drawText(canvas, "Las opciones aparecen solo cuando el módulo expone una clave nativa.", contentLeft, y + dp(206), dp(8), MUTED, false);
+        '        drawText(canvas, "Las opciones aparecen solo cuando el módulo expone una clave nativa.", contentLeft, y + dp(206), dp(8), MUTED, false);',
         '    }',
         ''
     ]
-    source = replace_once(source, '    private void drawInfo(Canvas canvas) {', '\\n'.join(home) + '\\n    private void drawInfo(Canvas canvas) {', 'ASTRYX Home renderer insertion')
+    source = replace_once(source, '    private void drawInfo(Canvas canvas) {', '\n'.join(home) + '\n    private void drawInfo(Canvas canvas) {', 'ASTRYX Home renderer insertion')
     return source
 def patch_overlay_manager(content: str) -> str:
     content = replace_once(
