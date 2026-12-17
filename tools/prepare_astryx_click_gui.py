@@ -229,7 +229,7 @@ def filter_unbacked_config_controls(source: str) -> str:
 def add_home_page(source: str) -> str:
     for old, new, expected, label in [
         ('panel.top + dp(74)', 'panel.top + dp(58)', 2, 'compact navigation top'),
-        ('i * dp(48)', 'i * dp(36)', 2, 'compact navigation spacing'),
+        ('i * dp(48)', 'i * dp(36)', 3, 'compact navigation spacing'),
         ('float navHeight = dp(42);', 'float navHeight = dp(32);', 1, 'compact navigation height'),
         ('+ dp(42));', '+ dp(32));', 1, 'compact navigation hitbox'),
         ('y + dp(26), dp(9), nav.equals(page)', 'y + dp(22), dp(9), nav.equals(page)', 1, 'compact navigation label'),
