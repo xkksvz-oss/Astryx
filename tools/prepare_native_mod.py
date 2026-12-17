@@ -249,6 +249,7 @@ def make_ping_counter_truthful(root: Path) -> None:
         "void PingCounterModule::onDisable() {\n}\n",
         "void PingCounterModule::onDisable() {\n"
         "    m_pingValid.store(false, std::memory_order_release);\n"
+        "    submitDrawCommands(moduleId, {});\n"
         "}\n",
         "Ping Counter disable reset",
     )
