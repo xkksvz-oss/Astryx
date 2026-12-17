@@ -39,9 +39,10 @@ the pinned LeviLauncher-Android host and Preloader. The integration therefore
 uses the host's existing activity lifecycle and supported bridge instead of
 creating a second GL surface or loading Apollon's native library.
 
-The in-game ASTRYX ClickGUI is an Android View attached to the content root of
-the actual `MinecraftActivity`. It is not a separate launcher screen and does
-not request the cross-application `SYSTEM_ALERT_WINDOW` permission. Its
+The in-game ASTRYX ClickGUI is an Android View hosted in a `TYPE_APPLICATION_PANEL`
+window whose token belongs to the actual `MinecraftActivity`. This matches the
+pinned host's own menu-window mechanism. It is not a separate launcher screen and
+does not request the cross-application `SYSTEM_ALERT_WINDOW` permission. Its
 controls communicate with the already loaded native modules through:
 
 - `ExternalModBridge.getExternalModsInfo()` for the registered module list;
