@@ -3,6 +3,7 @@
 from __future__ import annotations
 import json
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -290,6 +291,7 @@ def main() -> int:
     patch_file(root, STRINGS, patch_strings, "launcher strings")
     patch_file(root, MAIN_ACTIVITY, patch_main_activity, "disable upstream updater")
     patch_file(root, RUNTIME, patch_runtime, "install ASTRYX package before native scan")
+    subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_astryx_click_gui.py")), str(root)], check=True)
     (root / DISCORD).write_text(DISCORD_STUB, encoding="utf-8")
 
     licenses = root / APP / "assets" / "licenses"
@@ -309,7 +311,7 @@ def main() -> int:
         "License: MIT; the package includes THIRD_PARTY_NOTICES.txt.\n",
         encoding="utf-8"
     )
-    print("Integrated ASTRYX into the LeviLauncher in-process Minecraft runtime.")
+    print("Integrated ASTRYX native modules and the in-game ClickGUI into the LeviLauncher Minecraft activity.")
     return 0
 
 if __name__ == "__main__":
