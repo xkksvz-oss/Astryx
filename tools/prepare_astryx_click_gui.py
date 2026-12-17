@@ -57,7 +57,7 @@ def adapt_java_source(source: str) -> str:
         '        return isShowing;',
         '    }'
     ]
-    source = '\\n'.join(lines) + '\\n'
+    source = '\n'.join(lines) + '\n'
     source = replace_once(source,
         '        this.activity = activity;',
         '        this.activity = activity;\n        this.windowManager = (WindowManager) activity.getSystemService(Activity.WINDOW_SERVICE);',
