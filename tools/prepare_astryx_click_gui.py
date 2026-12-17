@@ -227,6 +227,17 @@ def filter_unbacked_config_controls(source: str) -> str:
         'avoid decorative section/info settings')
     return source
 def add_home_page(source: str) -> str:
+    for old, new, expected, label in [
+        ('panel.top + dp(74)', 'panel.top + dp(58)', 2, 'compact navigation top'),
+        ('i * dp(48)', 'i * dp(36)', 2, 'compact navigation spacing'),
+        ('float navHeight = dp(42);', 'float navHeight = dp(32);', 1, 'compact navigation height'),
+        ('+ dp(42));', '+ dp(32));', 1, 'compact navigation hitbox'),
+        ('y + dp(26), dp(9), nav.equals(page)', 'y + dp(22), dp(9), nav.equals(page)', 1, 'compact navigation label'),
+    ]:
+        count = source.count(old)
+        if count != expected:
+            raise RuntimeError(f'{label}: expected {expected} anchors, found {count}')
+        source = source.replace(old, new)
     source = replace_once(source,
         'private static final String[] PAGES = {"HUD", "VISUAL", "MOVEMENT", "APPS", "INFO", "CONF"};',
         'private static final String[] PAGES = {"HOME", "HUD", "VISUAL", "MOVEMENT", "APPS", "INFO", "CONF"};',
