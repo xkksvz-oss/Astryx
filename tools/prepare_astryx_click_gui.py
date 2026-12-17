@@ -99,6 +99,83 @@ def adapt_java_source(source: str) -> str:
         '                entry.name = "ArmorHUD".equalsIgnoreCase(name) ? "Armor" : name;',
         'Armor display label')
     return source
+def add_slot_manager_controls(source: str) -> str:
+    lines = source.splitlines()
+    field = '    private final RectF slotManagerBounds = new RectF();'
+    if lines.count(field) != 1: raise RuntimeError('Slot Manager field anchor mismatch')
+    i = lines.index(field) + 1
+    lines[i:i] = [
+        '    private final RectF[] hotbarSlotBounds = {',
+        '            new RectF(), new RectF(), new RectF(),',
+        '            new RectF(), new RectF(), new RectF(),',
+        '            new RectF(), new RectF(), new RectF()',
+        '    };',
+    ]
+    source = '\n'.join(lines) + '\n'
+    source = replace_once(source,
+        '        boolean enabled = InbuiltModManager.getInstance(activity).resolveInbuiltModEnabled(ModIds.HOTBAR_SLOT, false);',
+        '        InbuiltModManager manager = InbuiltModManager.getInstance(activity);\n        boolean enabled = manager.resolveInbuiltModEnabled(ModIds.HOTBAR_SLOT, false);',
+        'Slot Manager manager reference')
+    lines = source.splitlines()
+    app_anchor = '        drawText(canvas, "Al activarlo, aparecen los botones de ranura sobre el juego.", contentLeft, contentTop + dp(105), dp(8), MUTED, false);'
+    if lines.count(app_anchor) != 1: raise RuntimeError('Slot Manager grid insertion anchor mismatch')
+    i = lines.index(app_anchor) + 1
+    lines[i:i] = [
+        '        drawText(canvas, "Ranuras visibles", contentLeft, contentTop + dp(132), dp(9), INK, true);',
+        '        float gap = dp(8);',
+        '        float cellWidth = (contentRight - contentLeft - gap * 2f) / 3f;',
+        '        for (int slot = 1; slot <= 9; slot++) {',
+        '            int index = slot - 1;',
+        '            int column = index % 3;',
+        '            int row = index / 3;',
+        '            float cellLeft = contentLeft + column * (cellWidth + gap);',
+        '            float cellTop = contentTop + dp(142) + row * dp(48);',
+        '            RectF cell = hotbarSlotBounds[index];',
+        '            cell.set(cellLeft, cellTop, cellLeft + cellWidth, cellTop + dp(40));',
+        '            boolean slotEnabled = manager.isHotbarSlotEnabled(slot);',
+        '            paint.setColor(slotEnabled ? 0xFFFFF8E8 : 0xFFF9FAFC);',
+        '            canvas.drawRoundRect(cell, dp(9), dp(9), paint);',
+        '            paint.setStyle(Paint.Style.STROKE);',
+        '            paint.setStrokeWidth(dp(1));',
+        '            paint.setColor(slotEnabled ? GOLD : BORDER);',
+        '            canvas.drawRoundRect(cell, dp(9), dp(9), paint);',
+        '            paint.setStyle(Paint.Style.FILL);',
+        '            drawText(canvas, "Slot " + slot, cell.left + dp(11), cell.centerY() + dp(4), dp(9), slotEnabled ? GOLD : MUTED, true);',
+        '        }',
+    ]
+    source = '\n'.join(lines) + '\n'
+    lines = source.splitlines()
+    conf_anchor = '            if ("CONF".equals(page) && resetBounds.contains(x, y)) {'
+    if lines.count(conf_anchor) != 1: raise RuntimeError('Slot Manager click insertion anchor mismatch')
+    i = lines.index(conf_anchor)
+    lines[i:i] = [
+        '            if ("APPS".equals(page)) {',
+        '                for (int slot = 1; slot <= 9; slot++) {',
+        '                    if (hotbarSlotBounds[slot - 1].contains(x, y)) {',
+        '                        toggleHotbarSlot(slot);',
+        '                        invalidate();',
+        '                        return;',
+        '                    }',
+        '                }',
+        '            }',
+    ]
+    source = '\n'.join(lines) + '\n'
+    lines = source.splitlines()
+    reset_anchor = '    private void resetModules() {'
+    if lines.count(reset_anchor) != 1: raise RuntimeError('Slot Manager helper insertion anchor mismatch')
+    i = lines.index(reset_anchor)
+    lines[i:i] = [
+        '    private void toggleHotbarSlot(int slot) {',
+        '        InbuiltModManager manager = InbuiltModManager.getInstance(activity);',
+        '        manager.setHotbarSlotEnabled(slot, !manager.isHotbarSlotEnabled(slot));',
+        '        InbuiltOverlayManager overlayManager = InbuiltOverlayManager.getInstance();',
+        '        if (overlayManager != null && manager.resolveInbuiltModEnabled(ModIds.HOTBAR_SLOT, false)) {',
+        '            overlayManager.refreshHotbarSlots();',
+        '        }',
+        '    }',
+        ''
+    ]
+    return '\n'.join(lines) + '\n'
 def patch_overlay_manager(content: str) -> str:
     content = replace_once(
         content,
@@ -192,6 +269,7 @@ def main() -> int:
         base64.b64decode(GUI_TEMPLATE.read_text(encoding="ascii").strip(), validate=True)
     ).decode("utf-8")
     java_source = adapt_java_source(java_source)
+    java_source = add_slot_manager_controls(java_source)
     gui_path = root / GUI_TARGET
     gui_path.parent.mkdir(parents=True, exist_ok=True)
     gui_path.write_text(java_source, encoding="utf-8")
