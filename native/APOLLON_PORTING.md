@@ -73,6 +73,16 @@ that those exact process identities are present. Without this change, the
 native library could be loaded while its runtime deliberately skipped the
 launcher process and never installed game hooks.
 
+## Render-frame requirement
+
+BedrockTools publishes its native `FrameEvent` from the EGL
+`eglSwapBuffers` hook after verifying that a current EGL context exists.
+Its module registry calls each enabled module's `onFrame()` from that event.
+Consequently, the runtime must not report `GameHooks::install()` successful
+unless the EGL hook was installed as well as the required game tick hooks.
+The native preparation step now enforces this condition, and CI checks the
+EGL hook result together with the `FrameEvent` publication path.
+
 ## Modules that are actually wired in this build
 
 The build allowlist includes HUD and visual modules. The required entries
