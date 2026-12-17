@@ -165,7 +165,7 @@ def verify_native_source(native: Path) -> None:
     ping_header = require_file(native, "src/modules/hud/pingcounter.hpp")
     require_tokens(
         ping_header,
-        ("std::atomic_int m_ping", "std::atomic_bool m_pingValid"),
+        ("std::atomic_int m_ping", "std::atomic_bool m_pingValid", "void* m_hook = nullptr;"),
         "Ping Counter thread-safe state",
     )
     ping_source = require_file(native, "src/modules/hud/pingcounter.cpp")
@@ -173,6 +173,8 @@ def verify_native_source(native: Path) -> None:
         ping_source,
         (
             "m_pingValid.store(true, std::memory_order_release)",
+            "m_patched = hook != nullptr;",
+            "bedrocktools::hooks::remove(static_cast<bedrocktools::hooks::Handle>(m_hook))",
             "submitDrawCommands(moduleId, {});",
             '"Ping: --"',
         ),
