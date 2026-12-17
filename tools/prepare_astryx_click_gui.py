@@ -226,6 +226,41 @@ def filter_unbacked_config_controls(source: str) -> str:
         '    private boolean hasFollowingNativeSetting(SettingEntry marker) {\n        int index = settings.indexOf(marker);\n        for (int i = index + 1; i < settings.size(); i++) {\n            String type = settings.get(i).type;\n            if ("section".equals(type)) break;\n            if (!"info".equals(type)) return true;\n        }\n        return false;\n    }\n\n    private void loadLegacySettings(String moduleId) {',
         'avoid decorative section/info settings')
     return source
+def add_home_page(source: str) -> str:
+    source = replace_once(source,
+        'private static final String[] PAGES = {"HUD", "VISUAL", "MOVEMENT", "APPS", "INFO", "CONF"};',
+        'private static final String[] PAGES = {"HOME", "HUD", "VISUAL", "MOVEMENT", "APPS", "INFO", "CONF"};',
+        'ASTRYX Home navigation entry')
+    source = replace_once(source,
+        '    private String page = "HUD";',
+        '    private String page = "HOME";',
+        'ASTRYX Home initial page')
+    source = replace_once(source,
+        '        if ("HUD".equals(page) || "VISUAL".equals(page) || "MOVEMENT".equals(page)) {\n            drawModules(canvas);',
+        '        if ("HOME".equals(page)) {\n            drawHome(canvas);\n        } else if ("HUD".equals(page) || "VISUAL".equals(page) || "MOVEMENT".equals(page)) {\n            drawModules(canvas);',
+        'ASTRYX Home content renderer')
+    home = [
+        '    private void drawHome(Canvas canvas) {',
+        '        float y = contentTop + dp(14);',
+        '        drawText(canvas, "ASTRYX", contentLeft, y + dp(28), dp(28), GOLD, true);',
+        '        drawText(canvas, "by Afterdarkz1", contentLeft, y + dp(52), dp(11), INK, true);',
+        '        drawText(canvas, "IN-GAME CLIENT · BEDROCK ANDROID", contentLeft, y + dp(82), dp(8), MUTED, false);',
+        '        RectF status = new RectF(contentLeft, y + dp(108), contentRight, y + dp(158));',
+        '        paint.setColor(0xFFF9FAFC);',
+        '        canvas.drawRoundRect(status, dp(10), dp(10), paint);',
+        '        paint.setColor(BORDER);',
+        '        paint.setStyle(Paint.Style.STROKE);',
+        '        canvas.drawRoundRect(status, dp(10), dp(10), paint);',
+        '        paint.setStyle(Paint.Style.FILL);',
+        '        drawText(canvas, modulesAvailable ? "PUENTE NATIVO CONECTADO" : "ESPERANDO PRELOADER", status.left + dp(12), status.top + dp(20), dp(8), modulesAvailable ? GOLD : MUTED, true);',
+        '        drawText(canvas, modules.size() + " módulos compatibles registrados", status.left + dp(12), status.top + dp(38), dp(8), INK, false);',
+        '        drawText(canvas, "Abre HUD, VISUAL o MOVEMENT para administrar los módulos.", contentLeft, y + dp(188), dp(8), MUTED, false);',
+        '        drawText(canvas, "Las opciones aparecen solo cuando el módulo expone una clave nativa.", contentLeft, y + dp(206), dp(8), MUTED, false);
+        '    }',
+        ''
+    ]
+    source = replace_once(source, '    private void drawInfo(Canvas canvas) {', '\\n'.join(home) + '\\n    private void drawInfo(Canvas canvas) {', 'ASTRYX Home renderer insertion')
+    return source
 def patch_overlay_manager(content: str) -> str:
     content = replace_once(
         content,
@@ -321,6 +356,7 @@ def main() -> int:
     java_source = adapt_java_source(java_source)
     java_source = add_slot_manager_controls(java_source)
     java_source = filter_unbacked_config_controls(java_source)
+    java_source = add_home_page(java_source)
     gui_path = root / GUI_TARGET
     gui_path.parent.mkdir(parents=True, exist_ok=True)
     gui_path.write_text(java_source, encoding="utf-8")
