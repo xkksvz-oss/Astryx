@@ -121,7 +121,7 @@ def add_slot_manager_controls(source: str) -> str:
     if lines.count(app_anchor) != 1: raise RuntimeError('Slot Manager grid insertion anchor mismatch')
     i = lines.index(app_anchor) + 1
     lines[i:i] = [
-        '        drawText(canvas, "Ranuras visibles", contentLeft, contentTop + dp(132), dp(9), INK, true);',
+        '        drawText(canvas, "Ranuras visibles", contentLeft, contentTop + dp(116), dp(9), INK, true);',
         '        float gap = dp(8);',
         '        float cellWidth = (contentRight - contentLeft - gap * 2f) / 3f;',
         '        for (int slot = 1; slot <= 9; slot++) {',
@@ -129,9 +129,9 @@ def add_slot_manager_controls(source: str) -> str:
         '            int column = index % 3;',
         '            int row = index / 3;',
         '            float cellLeft = contentLeft + column * (cellWidth + gap);',
-        '            float cellTop = contentTop + dp(142) + row * dp(48);',
+        '            float cellTop = contentTop + dp(126) + row * dp(38);',
         '            RectF cell = hotbarSlotBounds[index];',
-        '            cell.set(cellLeft, cellTop, cellLeft + cellWidth, cellTop + dp(40));',
+        '            cell.set(cellLeft, cellTop, cellLeft + cellWidth, cellTop + dp(34));',
         '            boolean slotEnabled = manager.isHotbarSlotEnabled(slot);',
         '            paint.setColor(slotEnabled ? 0xFFFFF8E8 : 0xFFF9FAFC);',
         '            canvas.drawRoundRect(cell, dp(9), dp(9), paint);',
