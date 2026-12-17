@@ -82,7 +82,7 @@ jobs:
           xmake-version: "2.9.9"
 
       - name: Validate ASTRYX build scripts
-        run: python -m py_compile tools/prepare_integrated_launcher.py tools/prepare_astryx_click_gui.py tools/prepare_native_mod.py tools/add_native_notice.py
+        run: python -m py_compile tools/prepare_integrated_launcher.py tools/prepare_astryx_click_gui.py tools/prepare_native_mod.py tools/add_native_notice.py tools/verify_apollon_integration.py
 
       - name: Build ASTRYX ARM64 native package
         working-directory: third_party/BedrockTools
@@ -123,6 +123,9 @@ jobs:
           PY
           test -s launcher-src/app/src/main/assets/astryx/ASTRYX.levipack
           test -s launcher-src/app/src/main/assets/licenses/LICENSE-LeviLauncher-Apache-2.0.txt
+
+      - name: Verify Apollon-inspired in-game bridge and native feature wiring
+        run: python tools/verify_apollon_integration.py launcher-src third_party/BedrockTools
 
       - name: Configure CI Firebase placeholder
         working-directory: launcher-src
