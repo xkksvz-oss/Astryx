@@ -5,7 +5,8 @@ on:
     branches:
       - "work/**"
     paths:
-      - "tools/**"
+      - "tools/prepare_native_mod.py"
+      - "tools/add_native_notice.py"
       - "native/**"
       - ".github/workflows/native-mod.yml"
   workflow_dispatch:
