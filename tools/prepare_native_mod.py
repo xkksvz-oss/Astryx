@@ -326,6 +326,29 @@ def allow_astryx_app_process(root: Path) -> None:
     print("Patched BedrockTools launcherContext for com.afterdarkz.astryx.")
 
 
+def require_egl_frame_hook(root: Path) -> None:
+    """Do not report the native runtime installed without its frame/render callback."""
+    game_hooks = root / "src/core/GameHooks.cpp"
+    if not game_hooks.is_file():
+        raise FileNotFoundError(f"Expected game hook source is missing: {game_hooks}")
+    content = game_hooks.read_text(encoding="utf-8")
+    old = (
+        "    hookEgl();\n"
+        "    installed = tickOriginal != nullptr && clientUpdateOriginal != nullptr;\n"
+    )
+    new = (
+        "    const bool eglHookInstalled = hookEgl();\n"
+        "    installed = tickOriginal != nullptr && clientUpdateOriginal != nullptr && eglHookInstalled;\n"
+    )
+    count = content.count(old)
+    if count != 1:
+        raise RuntimeError(
+            f"ASTRYX EGL frame hook patch: expected one install anchor, found {count}"
+        )
+    game_hooks.write_text(content.replace(old, new, 1), encoding="utf-8")
+    print("Patched GameHooks to require a working eglSwapBuffers frame hook.")
+
+
 def restrict_registry(registry: Path) -> None:
     content = registry.read_text(encoding="utf-8")
     registration = re.compile(r"registry\.emplace<([A-Za-z0-9_]+)>\(\);")
@@ -376,6 +399,7 @@ def main() -> int:
     add_fps_counter(root, registry)
     make_ping_counter_truthful(root)
     allow_astryx_app_process(root)
+    require_egl_frame_hook(root)
     restrict_registry(registry)
     print("Prepared ASTRYX native mod source; target Bedrock: 1.26.60.x")
     return 0
