@@ -84,7 +84,7 @@ def verify_launcher(launcher: Path) -> None:
         manager,
         (
             "getOrCreateAstryxClickGui",
-            "astryxClickGui.show()",
+            "getOrCreateAstryxClickGui().show()",
             "astryxClickGui.hide()",
             "setActivityActive",
             "hideAllOverlays",
