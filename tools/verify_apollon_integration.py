@@ -140,6 +140,16 @@ def verify_launcher(launcher: Path) -> None:
 
 
 def verify_native_source(native: Path) -> None:
+    runtime = require_file(native, "src/core/Runtime.cpp")
+    require_tokens(
+        runtime,
+        (
+            'std::strcmp(command, "com.afterdarkz.astryx") == 0',
+            'std::strcmp(command, "com.afterdarkz.astryx:minecraft") == 0',
+        ),
+        "ASTRYX native process identity",
+    )
+
     registry = require_file(native, "src/modules/ModuleRegistry.cpp")
     require_tokens(
         registry,
