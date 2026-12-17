@@ -33,7 +33,7 @@ def adapt_java_source(source: str) -> str:
     source = '\n'.join(lines) + '\n'
     source = replace_once(source,
         '    private final Activity activity;',
-        '    private final Activity activity;\n    private final WindowManager windowManager;',
+        '    private final Activity activity;\n    private final WindowManager windowManager;\n    private boolean isShowing = false;\n    public boolean isShowing() { return isShowing; }',
         'ASTRYX WindowManager field')
     source = replace_once(source,
         '        this.activity = activity;',
@@ -77,6 +77,7 @@ def adapt_java_source(source: str) -> str:
         '                return;',
         '            }',
         '        }',
+        '        isShowing = true;',
     ]
     source = '\n'.join(lines) + '\n'
     lines = source.splitlines()
@@ -92,6 +93,7 @@ def adapt_java_source(source: str) -> str:
         '                android.util.Log.w("ASTRYX", "ClickGUI panel was already detached", error);',
         '            }',
         '        }',
+        '        isShowing = false;',
     ]
     source = '\n'.join(lines) + '\n'
     source = replace_once(source,
