@@ -1,13 +1,6 @@
-name: Build ASTRYX in-game runtime APK
+name: LEGACY — ASTRYX LeviLauncher host (manual only)
 
 on:
-  push:
-    branches:
-      - "work/**"
-    paths:
-      - "tools/**"
-      - "native/**"
-      - ".github/workflows/integrated-apk.yml"
   workflow_dispatch:
 
 concurrency:
