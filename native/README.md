@@ -24,6 +24,12 @@ The launcher loads Preloader, loads the native module library, registers it with
 
 The native module preparation script keeps the reviewed HUD and visual allowlist, including FPS, Armor HUD, Keystrokes, Ping Counter, Tab List and Zoom. It excludes unapproved registrations, including player/combat automation.
 
+## ASTRYX in-game ClickGUI
+
+The APK integration step installs `AstryxClickGui.java` into the pinned Android host and patches `InbuiltOverlayManager` so its open/toggle/close paths use this menu from the real `MinecraftActivity`. The menu reads Preloader's registered-module list, sends module state changes through `ExternalModBridge.toggleExternalMod`, and saves settings through `setExternalModConfig`. The host's existing `HotbarSlotMod` is reused for Slot Manager. Controls are generated only for native schema types the menu understands; unsupported settings are not presented as functional controls.
+
+The ClickGUI is an Android View attached to MinecraftActivity's content root. It is rendered in the game activity, but it is not an ImGui renderer inserted into Bedrock's internal GL pass. A GL insertion requires a verified callback / render-state interface for this exact Bedrock build; Apollon's static APK report does not supply that interface.
+
 ## Validation status
 
 The native package has compiled successfully as ARM64 and passed ZIP/manifest validation in GitHub Actions. The integrated Android APK workflow is separate. Neither CI result substitutes for an actual device test in Minecraft 1.26.60.4.
