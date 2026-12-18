@@ -48,7 +48,7 @@ public final class AstryxBootstrapProvider extends ContentProvider
             }
         }
         AstryxOverlayController target = controller;
-        activity.getWindow().getDecorView().post(target::attach);
+        activity.getWindow().getDecorView().post(target::onResume);
     }
 
     @Override
