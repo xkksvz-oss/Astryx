@@ -52,7 +52,87 @@ jobs:
             platforms;android-35
             build-tools;35.0.0
             cmake;3.22.1
-            ndk;27.2.12479018
+
+      - name: Set up pinned Android NDK r28c
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+          link-to-sdk: true
+
+      - name: Checkout pinned Preloader source
+        uses: actions/checkout@v4
+        with:
+          repository: LiteLDev/preloader-android
+          ref: cc08b40a31471d3e2dedb267f5f17b28da2b0604
+          path: third_party/preloader-android
+
+      - name: Checkout pinned BedrockTools source
+        uses: actions/checkout@v4
+        with:
+          repository: QYCottage/BedrockTools
+          ref: 3de9a7d641c8222a9bf536d828449a27b58cd20a
+          path: third_party/BedrockTools
+
+      - name: Set up Python and Xmake
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+
+      - name: Prepare allowlisted HUD and visual modules
+        run: |
+          set -euo pipefail
+          python tools/prepare_native_mod.py third_party/BedrockTools
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("third_party/BedrockTools/xmake.lua")
+          source = path.read_text(encoding="utf-8")
+          start = source.index('package("preloader")')
+          end = source.index("package_end()", start) + len("package_end()")
+          replacement = '''package("preloader")
+              set_homepage("https://github.com/LiteLDev/preloader-android")
+              set_description("Pinned Preloader Android runtime")
+              set_sourcedir(path.join(os.projectdir(), "../preloader-android"))
+              add_deps("cmake")
+              on_install("android", function (package)
+                  import("package.tools.cmake").install(package)
+              end)
+          package_end()'''
+          path.write_text(source[:start] + replacement + source[end:], encoding="utf-8")
+          PY
+
+      - name: Build BedrockTools module and Preloader dependency
+        working-directory: third_party/BedrockTools
+        run: |
+          set -euo pipefail
+          xmake f -y -p android -a arm64-v8a -m release \
+            --ndk="$ANDROID_NDK_HOME" --ndk_sdkver=28 --ndk_stdcxx=c++_shared
+          xmake -r -y
+          PACKAGE="$(find . -type f -name 'BedrockTools.levipack' -print -quit)"
+          test -n "$PACKAGE"
+          python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
+          PRELOADER_SO="$(find "$HOME/.xmake" -type f -name libpreloader.so -print -quit)"
+          test -n "$PRELOADER_SO"
+          CXX_SHARED="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -f "$CXX_SHARED"
+          mkdir -p ../../native/build
+          cp "$PACKAGE" ../../native/build/ASTRYX-native-arm64.levipack
+          cp "$PRELOADER_SO" ../../native/build/libpreloader.so
+          cp "$CXX_SHARED" ../../native/build/libc++_shared.so
+          unzip -t ../../native/build/ASTRYX-native-arm64.levipack
+          readelf -h ../../native/build/libpreloader.so | grep -F "AArch64"
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("../../native/build/ASTRYX-native-arm64.levipack") as z:
+              assert z.testzip() is None
+              assert "libBedrockTools.so" in z.namelist()
+              assert "manifest.json" in z.namelist()
+              print("BedrockTools module archive verified.")
+          PY
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -62,7 +142,7 @@ jobs:
       - name: Build standalone runtime and ARM64 JNI library
         run: |
           set -euo pipefail
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           test -d "$ANDROID_NDK_HOME"
           gradle :android:app:assembleDebug --no-daemon
 
@@ -94,11 +174,26 @@ jobs:
               (out / "lib").mkdir(exist_ok=True)
               (out / native).parent.mkdir(parents=True, exist_ok=True)
               (out / native).write_bytes(z.read(native))
+          native_libs = pathlib.Path("native/build")
+          for name in ("libpreloader.so", "libc++_shared.so"):
+              source = native_libs / name
+              if not source.is_file() or source.stat().st_size < 4096:
+                  raise SystemExit(f"Missing native module dependency: {name}")
+              target = out / "lib" / "arm64-v8a" / name
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(source.read_bytes())
+          module_asset = out / "assets" / "astryx" / "ASTRYX.levipack"
+          module_asset.parent.mkdir(parents=True, exist_ok=True)
+          module_asset.write_bytes((native_libs / "ASTRYX-native-arm64.levipack").read_bytes())
           manifest = {
               "provider": "com.afterdarkz.astrx.runtime.AstryxBootstrapProvider",
               "native_library": "lib/arm64-v8a/libastryx_runtime.so",
+              "native_dependencies": ["lib/arm64-v8a/libpreloader.so", "lib/arm64-v8a/libc++_shared.so"],
+              "native_modules": "BedrockTools HUD/visual allowlist",
+              "module_asset": "assets/astryx/ASTRYX.levipack",
               "abi": "arm64-v8a",
               "host_package": "com.mojang.minecraftpe",
+              "minecraft_version": "1.26.60.4",
               "requires_manifest_provider": True
           }
           (out / "runtime-manifest.json").write_text(
@@ -115,10 +210,8 @@ jobs:
           readelf --dyn-syms -W "$SO" | grep -F "Java_com_afterdarkz_astrx_runtime_AstryxNative_nativeInitialize"
           readelf --dyn-syms -W "$SO" | grep -F "Java_com_afterdarkz_astrx_runtime_AstryxNative_nativeOnFrame"
           readelf --dyn-syms -W "$SO" | grep -F "Java_com_afterdarkz_astrx_runtime_AstryxNative_nativeShutdown"
-          if readelf -d "$SO" | grep -F "libc++_shared.so"; then
-            echo "ASTRYX runtime must not require a separate libc++_shared.so in the game package."
-            exit 1
-          fi
+          readelf -h ASTRYX-embedded-runtime/lib/arm64-v8a/libpreloader.so | grep -F "AArch64"
+          readelf -h ASTRYX-embedded-runtime/lib/arm64-v8a/libc++_shared.so | grep -F "AArch64"
           python3 -m py_compile tools/patch_minecraft_apk.py
 
       - name: Upload embedded runtime package
