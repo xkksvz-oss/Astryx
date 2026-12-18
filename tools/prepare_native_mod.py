@@ -326,6 +326,39 @@ def allow_astryx_app_process(root: Path) -> None:
     print("Patched BedrockTools launcherContext for com.afterdarkz.astryx.")
 
 
+def require_dlopen_hook(root: Path) -> None:
+    """Fail module activation if the deferred Minecraft library-load hook is absent."""
+    runtime = root / "src/core/Runtime.cpp"
+    if not runtime.is_file():
+        raise FileNotFoundError(f"Expected native runtime source is missing: {runtime}")
+    content = runtime.read_text(encoding="utf-8")
+    old = (
+        '    if (!libdl) return true;\\n'
+        '    void* symbol = reinterpret_cast<void*>(bedrocktools::hooks::symbol(libdl, "dlopen"));\\n'
+        '    if (symbol) dlopenHook = bedrocktools::hooks::install(symbol, reinterpret_cast<void*>(dlopenDetour), reinterpret_cast<void**>(&dlopenOriginal));\\n'
+        '    bedrocktools::hooks::closeLibrary(libdl);\\n'
+        '    return true;'
+    )
+    new = (
+        '    if (!libdl) return false;\\n'
+        '    void* symbol = reinterpret_cast<void*>(bedrocktools::hooks::symbol(libdl, "dlopen"));\\n'
+        '    if (!symbol) { bedrocktools::hooks::closeLibrary(libdl); return false; }\\n'
+        '    dlopenHook = bedrocktools::hooks::install(symbol, reinterpret_cast<void*>(dlopenDetour), reinterpret_cast<void**>(&dlopenOriginal));\\n'
+        '    bedrocktools::hooks::closeLibrary(libdl);\\n'
+        '    return dlopenHook != nullptr;'
+    )
+    if content.count(old) != 1:
+        raise RuntimeError("ASTRYX dlopen hook patch: expected one deferred-load anchor")
+    content = content.replace(old, new, 1)
+    enable_old = '    install();\\n    return true;'
+    enable_new = '    return install();'
+    if content.count(enable_old) != 1:
+        raise RuntimeError("ASTRYX activation result patch: expected one Runtime::enable anchor")
+    content = content.replace(enable_old, enable_new, 1)
+    runtime.write_text(content, encoding="utf-8")
+    print("Patched BedrockTools to report deferred-load and game-hook failures truthfully.")
+
+
 def require_egl_frame_hook(root: Path) -> None:
     """Do not report the native runtime installed without its frame/render callback."""
     game_hooks = root / "src/core/GameHooks.cpp"
@@ -399,6 +432,7 @@ def main() -> int:
     add_fps_counter(root, registry)
     make_ping_counter_truthful(root)
     allow_astryx_app_process(root)
+    require_dlopen_hook(root)
     require_egl_frame_hook(root)
     restrict_registry(registry)
     print("Prepared ASTRYX native mod source; target Bedrock: 1.26.60.x")
