@@ -333,24 +333,24 @@ def require_dlopen_hook(root: Path) -> None:
         raise FileNotFoundError(f"Expected native runtime source is missing: {runtime}")
     content = runtime.read_text(encoding="utf-8")
     old = (
-        '    if (!libdl) return true;\\n'
-        '    void* symbol = reinterpret_cast<void*>(bedrocktools::hooks::symbol(libdl, "dlopen"));\\n'
-        '    if (symbol) dlopenHook = bedrocktools::hooks::install(symbol, reinterpret_cast<void*>(dlopenDetour), reinterpret_cast<void**>(&dlopenOriginal));\\n'
-        '    bedrocktools::hooks::closeLibrary(libdl);\\n'
+        '    if (!libdl) return true;\n'
+        '    void* symbol = reinterpret_cast<void*>(bedrocktools::hooks::symbol(libdl, "dlopen"));\n'
+        '    if (symbol) dlopenHook = bedrocktools::hooks::install(symbol, reinterpret_cast<void*>(dlopenDetour), reinterpret_cast<void**>(&dlopenOriginal));\n'
+        '    bedrocktools::hooks::closeLibrary(libdl);\n'
         '    return true;'
     )
     new = (
-        '    if (!libdl) return false;\\n'
-        '    void* symbol = reinterpret_cast<void*>(bedrocktools::hooks::symbol(libdl, "dlopen"));\\n'
-        '    if (!symbol) { bedrocktools::hooks::closeLibrary(libdl); return false; }\\n'
-        '    dlopenHook = bedrocktools::hooks::install(symbol, reinterpret_cast<void*>(dlopenDetour), reinterpret_cast<void**>(&dlopenOriginal));\\n'
-        '    bedrocktools::hooks::closeLibrary(libdl);\\n'
+        '    if (!libdl) return false;\n'
+        '    void* symbol = reinterpret_cast<void*>(bedrocktools::hooks::symbol(libdl, "dlopen"));\n'
+        '    if (!symbol) { bedrocktools::hooks::closeLibrary(libdl); return false; }\n'
+        '    dlopenHook = bedrocktools::hooks::install(symbol, reinterpret_cast<void*>(dlopenDetour), reinterpret_cast<void**>(&dlopenOriginal));\n'
+        '    bedrocktools::hooks::closeLibrary(libdl);\n'
         '    return dlopenHook != nullptr;'
     )
     if content.count(old) != 1:
         raise RuntimeError("ASTRYX dlopen hook patch: expected one deferred-load anchor")
     content = content.replace(old, new, 1)
-    enable_old = '    install();\\n    return true;'
+    enable_old = '    install();\n    return true;'
     enable_new = '    return install();'
     if content.count(enable_old) != 1:
         raise RuntimeError("ASTRYX activation result patch: expected one Runtime::enable anchor")
