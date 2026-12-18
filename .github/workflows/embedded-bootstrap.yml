@@ -106,7 +106,7 @@ jobs:
           indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
           lines[i] = indent + 'add_packages("nlohmann_json", "glm", "entt", "fmt")'
           lines[i + 1:i + 1] = [
-              indent + 'add_linkdirs("../preloader-install/lib")',
+              indent + 'add_linkdirs("../../preloader-install/lib")',
               indent + 'add_links("preloader")'
           ]
           include_rows = [i for i, line in enumerate(lines)
@@ -116,7 +116,7 @@ jobs:
           i = include_rows[0]
           lines[i] = lines[i].replace(
               'add_includedirs("src", "third_party")',
-              'add_includedirs("src", "third_party", "../preloader-install/include")')
+              'add_includedirs("src", "third_party", "../../preloader-install/include")')
           source = "\n".join(lines) + "\n"
           if 'add_packages("preloader"' in source or 'add_requires("preloader")' in source:
               raise SystemExit("Preloader Xmake package dependency was not removed")
