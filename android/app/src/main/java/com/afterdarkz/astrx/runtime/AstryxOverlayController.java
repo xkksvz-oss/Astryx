@@ -1,0 +1,300 @@
+package com.afterdarkz.astrx.runtime;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.Choreographer;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+
+final class AstryxOverlayController {
+    private static final String PREFS = "astryx_embedded_hud";
+    private static final String KEY_CLOCK = "clock";
+    private static final String KEY_SESSION = "session";
+    private static final String KEY_TAG = "tag";
+
+    private final Activity activity;
+    private final WindowManager windows;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final SharedPreferences preferences;
+    private final boolean nativeReady;
+    private final long sessionStart = SystemClock.elapsedRealtime();
+
+    private View hudView;
+    private View floatingButton;
+    private View panelView;
+    private boolean attached;
+    private boolean panelVisible;
+    private boolean disposed;
+    private long lastFrameNanos;
+
+    private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
+        @Override public void doFrame(long frameTimeNanos) {
+            if (!attached || disposed) return;
+            lastFrameNanos = frameTimeNanos;
+            AstryxNative.onFrame(frameTimeNanos);
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    AstryxOverlayController(Activity activity, boolean nativeReady) {
+        this.activity = activity;
+        this.nativeReady = nativeReady;
+        this.windows = (WindowManager) activity.getSystemService(Activity.WINDOW_SERVICE);
+        this.preferences = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
+    }
+
+    private int dp(float value) {
+        return (int) (value * activity.getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private WindowManager.LayoutParams params(int width, int height, int flags) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                width, height,
+                WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                flags | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                android.graphics.PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP | Gravity.START;
+        p.token = activity.getWindow().getDecorView().getWindowToken();
+        return p;
+    }
+
+    void attach() {
+        if (attached || disposed || activity.isFinishing()) return;
+        View decor = activity.getWindow().getDecorView();
+        if (decor.getWindowToken() == null) {
+            decor.postDelayed(this::attach, 120L);
+            return;
+        }
+
+        try {
+            hudView = new HudView();
+            WindowManager.LayoutParams hudParams = params(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            windows.addView(hudView, hudParams);
+
+            floatingButton = new FloatingButton();
+            WindowManager.LayoutParams buttonParams = params(dp(48), dp(48),
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+            buttonParams.x = Math.max(dp(8),
+                    activity.getResources().getDisplayMetrics().widthPixels - dp(60));
+            buttonParams.y = dp(90);
+            windows.addView(floatingButton, buttonParams);
+
+            attached = true;
+            Choreographer.getInstance().postFrameCallback(frameCallback);
+            invalidateHud();
+            LogBridge.info("ASTRYX in-process HUD attached");
+        } catch (RuntimeException error) {
+            removeView(floatingButton);
+            removeView(hudView);
+            floatingButton = null;
+            hudView = null;
+            attached = false;
+            LogBridge.error("ASTRYX could not attach to Minecraft Activity", error);
+        }
+    }
+
+    void detach() {
+        if (!attached) return;
+        attached = false;
+        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        closePanel();
+        removeView(floatingButton);
+        removeView(hudView);
+        floatingButton = null;
+        hudView = null;
+    }
+
+    void dispose() {
+        detach();
+        disposed = true;
+    }
+
+    private void removeView(View view) {
+        if (view == null) return;
+        try { windows.removeView(view); }
+        catch (RuntimeException ignored) {}
+    }
+
+    private void openPanel() {
+        if (!attached || panelVisible || disposed) return;
+        panelView = new PanelView();
+        WindowManager.LayoutParams p = params(dp(300), dp(350),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = activity.getResources().getDisplayMetrics().heightPixels;
+        p.x = Math.max(dp(8), (screenWidth - dp(300)) / 2);
+        p.y = Math.max(dp(70), (screenHeight - dp(350)) / 2);
+        try {
+            windows.addView(panelView, p);
+            panelVisible = true;
+        } catch (RuntimeException error) {
+            panelView = null;
+            panelVisible = false;
+            LogBridge.error("ASTRYX panel attach failed", error);
+        }
+    }
+
+    private void closePanel() {
+        removeView(panelView);
+        panelView = null;
+        panelVisible = false;
+    }
+
+    private void invalidateHud() {
+        if (hudView != null) hudView.postInvalidate();
+        if (panelView != null) panelView.postInvalidate();
+    }
+
+    private boolean enabled(String key, boolean fallback) {
+        return preferences.getBoolean(key, fallback);
+    }
+
+    private void toggle(String key, boolean fallback) {
+        preferences.edit().putBoolean(key, !enabled(key, fallback)).apply();
+        invalidateHud();
+    }
+
+    private String elapsed() {
+        long seconds = Math.max(0L, (SystemClock.elapsedRealtime() - sessionStart) / 1000L);
+        return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d",
+                seconds / 3600L, (seconds / 60L) % 60L, seconds % 60L);
+    }
+
+    private final class FloatingButton extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float downX, downY;
+        FloatingButton() { super(activity); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        @Override protected void onDraw(Canvas canvas) {
+            float r = getWidth() * 0.5f;
+            paint.setColor(0xEEDCE7FF);
+            paint.setShadowLayer(dp(6), 0, dp(2), 0x44000000);
+            canvas.drawCircle(r, r, r - dp(2), paint);
+            paint.clearShadowLayer();
+            paint.setColor(0xFF4356A8);
+            paint.setTextSize(dp(25));
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("✦", r, r + dp(9), paint);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                downX = event.getX(); downY = event.getY(); return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                if (Math.abs(event.getX() - downX) < dp(12)
+                        && Math.abs(event.getY() - downY) < dp(12)) {
+                    if (panelVisible) closePanel(); else openPanel();
+                }
+                return true;
+            }
+            return event.getAction() == MotionEvent.ACTION_MOVE
+                    || event.getAction() == MotionEvent.ACTION_CANCEL;
+        }
+    }
+
+    private final class HudView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        HudView() { super(activity); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float x = dp(12), y = dp(48), line = dp(20), width = dp(150);
+            int count = (enabled(KEY_TAG, true) ? 1 : 0)
+                    + (enabled(KEY_CLOCK, false) ? 1 : 0)
+                    + (enabled(KEY_SESSION, false) ? 1 : 0);
+            if (count == 0) return;
+            paint.setColor(0xC91B2235);
+            canvas.drawRoundRect(new RectF(x, y, x + width, y + dp(12) + count * line),
+                    dp(10), dp(10), paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(dp(11));
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            float baseline = y + dp(22);
+            if (enabled(KEY_TAG, true)) {
+                canvas.drawText("ASTRYX  ·  " + (nativeReady ? "NATIVE" : "JAVA"), x + dp(10), baseline, paint);
+                baseline += line;
+            }
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            if (enabled(KEY_CLOCK, false)) {
+                canvas.drawText("Hora  " + new java.text.SimpleDateFormat(
+                        "HH:mm", java.util.Locale.getDefault()).format(new java.util.Date()),
+                        x + dp(10), baseline, paint);
+                baseline += line;
+            }
+            if (enabled(KEY_SESSION, false)) {
+                canvas.drawText("Sesión  " + elapsed(), x + dp(10), baseline, paint);
+            }
+        }
+    }
+
+    private final class PanelView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF row = new RectF();
+        PanelView() { super(activity); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        private void text(Canvas c, String value, float x, float y, float size, int color, boolean bold) {
+            paint.setColor(color); paint.setTextSize(size);
+            paint.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
+            paint.setTextAlign(Paint.Align.LEFT); c.drawText(value, x, y, paint);
+        }
+        private void drawRow(Canvas c, String title, String subtitle, String key, boolean fallback, float top) {
+            row.set(dp(16), top, getWidth() - dp(16), top + dp(54));
+            paint.setColor(0xFFF5F6FA); c.drawRoundRect(row, dp(10), dp(10), paint);
+            text(c, title, row.left + dp(12), row.top + dp(22), dp(12), 0xFF22283A, true);
+            text(c, subtitle, row.left + dp(12), row.top + dp(40), dp(9), 0xFF777F91, false);
+            float cx = row.right - dp(24), cy = row.centerY();
+            paint.setColor(enabled(key, fallback) ? 0xFF5669C5 : 0xFFD2D6E0);
+            c.drawRoundRect(new RectF(cx - dp(15), cy - dp(9), cx + dp(15), cy + dp(9)),
+                    dp(10), dp(10), paint);
+            paint.setColor(Color.WHITE);
+            c.drawCircle(enabled(key, fallback) ? cx + dp(6) : cx - dp(6), cy, dp(6), paint);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            paint.setColor(Color.WHITE);
+            canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), dp(18), dp(18), paint);
+            paint.setColor(0xFF4356A8);
+            canvas.drawRoundRect(new RectF(0, 0, getWidth(), dp(7)), dp(5), dp(5), paint);
+            text(canvas, "✦  ASTRYX", dp(18), dp(38), dp(19), 0xFF22283A, true);
+            text(canvas, "IN-GAME HUD  ·  by Afterdarkz1", dp(18), dp(58), dp(9), 0xFF7B8292, false);
+            text(canvas, nativeReady ? "Native bridge connected" : "Java HUD active · native pending",
+                    dp(18), dp(84), dp(9), nativeReady ? 0xFF4356A8 : 0xFF8A6B2A, true);
+            drawRow(canvas, "ASTRYX label", "Show the client identifier", KEY_TAG, true, dp(102));
+            drawRow(canvas, "Clock", "Show local time in the HUD", KEY_CLOCK, false, dp(164));
+            drawRow(canvas, "Session timer", "Show time since game opened", KEY_SESSION, false, dp(226));
+            text(canvas, "Tap the star button to close this panel.", dp(18), getHeight() - dp(17),
+                    dp(9), 0xFF7B8292, false);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() != MotionEvent.ACTION_UP) return true;
+            float y = event.getY();
+            if (y < dp(52) && event.getX() > getWidth() - dp(54)) {
+                closePanel(); return true;
+            }
+            if (y >= dp(102) && y < dp(156)) toggle(KEY_TAG, true);
+            else if (y >= dp(164) && y < dp(218)) toggle(KEY_CLOCK, false);
+            else if (y >= dp(226) && y < dp(280)) toggle(KEY_SESSION, false);
+            invalidate();
+            return true;
+        }
+    }
+
+    private static final class LogBridge {
+        static void info(String message) { android.util.Log.i("ASTRYX", message); }
+        static void error(String message, Throwable error) { android.util.Log.e("ASTRYX", message, error); }
+    }
+}
