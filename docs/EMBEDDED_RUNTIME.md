@@ -39,8 +39,8 @@ Required module registrations checked by the build include:
 Other allowlisted visual/HUD modules include Fullbright, No Fog, Glint Color,
 Compass, Potion HUD, World Time, Totem Counter, Arrow Counter, Speed Display,
 View Model, Map Preview, Chat Heads, Chunk Border, Cinematic Camera, Breadcrumbs,
-Light Overlay, Shulker Preview and Connected Glass. Freelook is excluded because
-its launcher-specific touch-button host has not been ported to the embedded UI.
+Light Overlay, Shulker Preview, Connected Glass and Freelook. Freelook's
+launcher-specific touch button is replaced by ASTRYX's embedded native-button host.
 
 Player/combat automation, attack automation, movement automation, network
 manipulation and anti-cheat/bans evasion are not included in the allowlist.
