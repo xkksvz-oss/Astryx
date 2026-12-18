@@ -28,6 +28,14 @@ final class AstryxOverlayController {
     private final boolean nativeReady;
     private final long sessionStart = SystemClock.elapsedRealtime();
 
+    private final Runnable hudRefresh = new Runnable() {
+        @Override public void run() {
+            if (!attached || disposed) return;
+            if (hudView != null) hudView.invalidate();
+            main.postDelayed(this, 250L);
+        }
+    };
+
     private View hudView;
     private View floatingButton;
     private View panelView;
@@ -101,6 +109,8 @@ final class AstryxOverlayController {
             windows.addView(floatingButton, buttonParams);
 
             attached = true;
+            main.removeCallbacks(hudRefresh);
+            main.post(hudRefresh);
             Choreographer.getInstance().postFrameCallback(frameCallback);
             invalidateHud();
             LogBridge.info("ASTRYX in-process HUD attached");
@@ -118,6 +128,7 @@ final class AstryxOverlayController {
         resumed = false;
         if (!attached) return;
         attached = false;
+        main.removeCallbacks(hudRefresh);
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         closePanel();
         removeView(floatingButton);
