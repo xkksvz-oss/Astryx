@@ -30,9 +30,12 @@ public final class AstryxBootstrapProvider extends ContentProvider
     public boolean onCreate() {
         if (getContext() == null) return false;
         application = (Application) getContext().getApplicationContext();
-        nativeReady = AstryxNative.initialize();
+        boolean jniReady = AstryxNative.initialize();
+        boolean modulesReady = EmbeddedModuleLoader.initialize(getContext());
+        nativeReady = jniReady && modulesReady;
         application.registerActivityLifecycleCallbacks(this);
-        Log.i(TAG, "Embedded bootstrap started; native=" + nativeReady);
+        Log.i(TAG, "Embedded bootstrap started; native=" + jniReady
+                + ", modules=" + modulesReady);
         return true;
     }
 
