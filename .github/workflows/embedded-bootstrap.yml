@@ -102,7 +102,6 @@ jobs:
               "requires_manifest_provider": True
           }
           (out / "runtime-manifest.json").write_text(
-              json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
                                compression=zipfile.ZIP_DEFLATED) as z:
               for path in sorted(out.rglob("*")):
@@ -110,6 +109,15 @@ jobs:
                       z.write(path, path.relative_to(out).as_posix())
           print("Verified provider DEX and ARM64 JNI payload.")
           PY
+          SO="ASTRYX-embedded-runtime/lib/arm64-v8a/libastryx_runtime.so"
+          readelf -h "$SO" | grep -F "AArch64"
+          readelf --dyn-syms -W "$SO" | grep -F "Java_com_afterdarkz_astrx_runtime_AstryxNative_nativeInitialize"
+          readelf --dyn-syms -W "$SO" | grep -F "Java_com_afterdarkz_astrx_runtime_AstryxNative_nativeOnFrame"
+          readelf --dyn-syms -W "$SO" | grep -F "Java_com_afterdarkz_astrx_runtime_AstryxNative_nativeShutdown"
+          if readelf -d "$SO" | grep -F "libc++_shared.so"; then
+            echo "ASTRYX runtime must not require a separate libc++_shared.so in the game package."
+            exit 1
+          fi
           python3 -m py_compile tools/patch_minecraft_apk.py
 
       - name: Upload embedded runtime package
