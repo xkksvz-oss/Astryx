@@ -241,7 +241,7 @@ def main() -> int:
         if not any(n.startswith("lib/arm64-v8a/") and n.endswith(".so") for n in names):
             raise RuntimeError("Input APK does not contain ARM64 native libraries")
 
-    dex_files, native = read_runtime(runtime_zip)
+    dex_files, libraries, module_pack = read_runtime(runtime_zip)
     apktool = shutil.which(args.apktool)
     if not apktool:
         raise RuntimeError(f"apktool executable not found: {args.apktool}")
