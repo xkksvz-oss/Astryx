@@ -60,10 +60,9 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build standalone runtime and ARM64 JNI library
-        env:
-          ANDROID_NDK_HOME: ${{ runner.tool_cache }}/Android/Sdk/ndk/27.2.12479018
         run: |
           set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           test -d "$ANDROID_NDK_HOME"
           gradle :android:app:assembleDebug --no-daemon
 
