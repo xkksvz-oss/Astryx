@@ -14,6 +14,10 @@ public final class ExternalModBridge {
     private static native long nativeGetExternalModConfigSchemaRevision(String moduleId);
     private static native void nativeToggleExternalMod(String moduleId, boolean enabled);
     private static native void nativeSetExternalModConfig(String moduleId, String key, String value);
+    private static native int nativeGetExternalButtonCount();
+    private static native String nativeGetExternalButtonInfo(int index);
+    private static native byte[] nativeGetExternalButtonIconBytes(String buttonId, int width, int height, boolean active);
+    private static native void nativeDispatchExternalButtonEvent(String buttonId, int event, float value);
     private static native void nativeSetHudSurfaceSize(float width, float height);
     private static native long nativeGetDrawCommandsRevision();
     private static native Object[] nativeGetDrawCommands();
@@ -52,6 +56,26 @@ public final class ExternalModBridge {
 
     public static void setExternalModConfig(String moduleId, String key, String value) {
         try { nativeSetExternalModConfig(moduleId, key, value); }
+        catch (UnsatisfiedLinkError ignored) {}
+    }
+
+    public static int getExternalButtonCount() {
+        try { return nativeGetExternalButtonCount(); }
+        catch (UnsatisfiedLinkError error) { return 0; }
+    }
+
+    public static String getExternalButtonInfo(int index) {
+        try { return nativeGetExternalButtonInfo(index); }
+        catch (UnsatisfiedLinkError error) { return "{}"; }
+    }
+
+    public static byte[] getExternalButtonIconBytes(String buttonId, int width, int height, boolean active) {
+        try { return nativeGetExternalButtonIconBytes(buttonId, width, height, active); }
+        catch (UnsatisfiedLinkError error) { return null; }
+    }
+
+    public static void dispatchExternalButtonEvent(String buttonId, int event, float value) {
+        try { nativeDispatchExternalButtonEvent(buttonId, event, value); }
         catch (UnsatisfiedLinkError ignored) {}
     }
 
