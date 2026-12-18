@@ -14,7 +14,7 @@ ALLOWED_MODULES = {
     "PotCounterModule", "SpeedDisplayModule", "DebugMenuModule", "ViewModelModule",
     "MapPreviewModule", "ChatHeadsModule", "ColoredLightsModule", "SwingModifierModule",
     "KeystrokesModule", "ThirdPersonNametagModule", "TablistModule", "ChunkBorderModule",
-    "ZoomModule", "FreelookModule", "CinematicCameraModule", "BreadcrumbsModule",
+    "ZoomModule", "CinematicCameraModule", "BreadcrumbsModule",
     "LightOverlayModule", "ShulkerPreviewModule", "ConnectedGlassModule",
 }
 REQUIRED_MODULES = {
