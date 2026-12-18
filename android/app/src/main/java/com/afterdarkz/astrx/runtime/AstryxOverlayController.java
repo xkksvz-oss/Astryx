@@ -278,6 +278,9 @@ final class AstryxOverlayController {
         private float touchStartY;
         private int touchStartScroll;
         private boolean dragged;
+        private String selectedModuleId;
+        private String selectedModuleName;
+        private int configScrollOffset;
         PanelView() { super(activity); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
         private JSONArray modules() {
@@ -287,6 +290,138 @@ final class AstryxOverlayController {
             } catch (Exception ignored) {
                 return new JSONArray();
             }
+        }
+
+        private JSONObject findModule(String id) {
+            JSONArray items = modules();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item != null && id.equals(item.optString("module_id", ""))) return item;
+            }
+            return null;
+        }
+
+        private void drawConfigScreen(Canvas canvas) {
+            JSONObject module = findModule(selectedModuleId);
+            if (module == null) {
+                selectedModuleId = null;
+                return;
+            }
+            text(canvas, "‹  MODULES", dp(16), dp(34), dp(11), 0xFF4356A8, true);
+            text(canvas, selectedModuleName == null ? "Settings" : selectedModuleName,
+                    dp(16), dp(65), dp(16), 0xFF22283A, true);
+            JSONArray configs = module.optJSONArray("configs");
+            int count = configs == null ? 0 : configs.length();
+            int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
+            int maxScroll = Math.max(0, count - visible);
+            configScrollOffset = Math.max(0, Math.min(configScrollOffset, maxScroll));
+            if (count == 0) {
+                text(canvas, "This module has no exposed settings.", dp(16), dp(112),
+                        dp(9), 0xFF777F91, false);
+                return;
+            }
+            for (int slot = 0; slot < visible; slot++) {
+                int index = configScrollOffset + slot;
+                if (index >= count) break;
+                JSONObject config = configs.optJSONObject(index);
+                if (config == null) continue;
+                float top = dp(88) + slot * dp(53);
+                row.set(dp(14), top, getWidth() - dp(14), top + dp(48));
+                paint.setColor(0xFFF5F6FA);
+                canvas.drawRoundRect(row, dp(9), dp(9), paint);
+                String label = config.optString("display_name", config.optString("key", "Setting"));
+                text(canvas, label, row.left + dp(10), row.top + dp(18),
+                        dp(10), 0xFF22283A, true);
+                int type = config.optInt("type", -1);
+                String value = config.optString("current_value", config.optString("default_value", ""));
+                if (type == 0) {
+                    boolean active = "true".equalsIgnoreCase(value);
+                    float cx = row.right - dp(24), cy = row.centerY() + dp(4);
+                    paint.setColor(active ? 0xFF5669C5 : 0xFFD2D6E0);
+                    canvas.drawRoundRect(new RectF(cx - dp(15), cy - dp(8), cx + dp(15), cy + dp(8)),
+                            dp(9), dp(9), paint);
+                    paint.setColor(Color.WHITE);
+                    canvas.drawCircle(active ? cx + dp(6) : cx - dp(6), cy, dp(5), paint);
+                } else if (type == 1 || type == 2) {
+                    text(canvas, value, row.right - dp(10), row.top + dp(18),
+                            dp(8), 0xFF5669C5, true);
+                    try {
+                        float min = Float.parseFloat(config.optString("min_value", "0"));
+                        float max = Float.parseFloat(config.optString("max_value", "100"));
+                        float current = Float.parseFloat(value);
+                        float fraction = max <= min ? 0f : Math.max(0f, Math.min(1f, (current - min) / (max - min)));
+                        float left = row.left + dp(10), right = row.right - dp(10);
+                        float y = row.bottom - dp(10);
+                        paint.setColor(0xFFD2D6E0);
+                        canvas.drawRoundRect(left, y, right, y + dp(3), dp(2), dp(2), paint);
+                        paint.setColor(0xFF5669C5);
+                        canvas.drawRoundRect(left, y, left + (right - left) * fraction,
+                                y + dp(3), dp(2), dp(2), paint);
+                    } catch (NumberFormatException ignored) {}
+                } else {
+                    text(canvas, value.isEmpty() ? "Tap to change" : value,
+                            row.right - dp(10), row.top + dp(36), dp(8), 0xFF5669C5, false);
+                }
+            }
+            if (count > visible) {
+                float top = dp(88), bottom = top + visible * dp(53) - dp(5);
+                float thumbHeight = Math.max(dp(22), (bottom - top) * visible / count);
+                float thumbTop = top + (bottom - top - thumbHeight) * configScrollOffset / Math.max(1f, maxScroll);
+                paint.setColor(0xFF5669C5);
+                canvas.drawRoundRect(getWidth() - dp(5), thumbTop,
+                        getWidth() - dp(2), thumbTop + thumbHeight, dp(2), dp(2), paint);
+            }
+        }
+
+        private void changeConfig(JSONObject config, float touchX) {
+            if (config == null || selectedModuleId == null) return;
+            String key = config.optString("key", "");
+            if (key.isEmpty()) return;
+            int type = config.optInt("type", -1);
+            String value = config.optString("current_value", config.optString("default_value", ""));
+            String next = value;
+            if (type == 0) {
+                next = "true".equalsIgnoreCase(value) ? "false" : "true";
+            } else if (type == 1 || type == 2) {
+                try {
+                    float min = Float.parseFloat(config.optString("min_value", "0"));
+                    float max = Float.parseFloat(config.optString("max_value", "100"));
+                    float fraction = Math.max(0f, Math.min(1f,
+                            (touchX - dp(24)) / Math.max(1f, getWidth() - dp(48))));
+                    float selected = min + (max - min) * fraction;
+                    next = type == 1 ? Integer.toString(Math.round(selected))
+                            : Float.toString(selected);
+                } catch (NumberFormatException ignored) { return; }
+            } else if (type == 3) {
+                java.util.ArrayList<String> options = new java.util.ArrayList<>();
+                String first = config.optString("default_value", "");
+                if (!first.isEmpty()) options.add(first);
+                String rest = config.optString("min_value", "");
+                for (String option : rest.split(",")) if (!option.isEmpty()) options.add(option.trim());
+                if (options.isEmpty()) return;
+                int index = options.indexOf(value);
+                next = options.get((index + 1 + options.size()) % options.size());
+            } else if (type == 4) {
+                String[] colors = {"#FFFFFF", "#FF5555", "#55FF55", "#5555FF",
+                        "#FFFF55", "#55FFFF", "#FF55FF", "#222222"};
+                int index = -1;
+                for (int i = 0; i < colors.length; i++) if (colors[i].equalsIgnoreCase(value)) index = i;
+                next = colors[(index + 1 + colors.length) % colors.length];
+            } else if (type == 5) {
+                int[] keys = {0, 51, 29, 47, 32, 62, 59, 60, 113, 57, 19, 20, 21, 22};
+                int current;
+                try { current = Integer.parseInt(value); } catch (NumberFormatException e) { current = 0; }
+                int index = 0;
+                for (int i = 0; i < keys.length; i++) if (keys[i] == current) index = i;
+                next = Integer.toString(keys[(index + 1) % keys.length]);
+            } else if (type == 7) {
+                next = "true";
+            } else {
+                return;
+            }
+            ExternalModBridge.setExternalModConfig(selectedModuleId, key, next);
+            invalidate();
+            if (hudView != null) hudView.invalidate();
         }
 
         private void drawModuleRow(Canvas canvas, JSONObject module, float top) {
@@ -299,6 +434,7 @@ final class AstryxOverlayController {
             canvas.save();
             canvas.clipRect(row.left + dp(9), row.top, row.right - dp(58), row.bottom);
             text(canvas, name, row.left + dp(10), row.top + dp(19), dp(11), 0xFF22283A, true);
+            text(canvas, "›", row.right - dp(55), row.top + dp(31), dp(16), 0xFF5669C5, true);
             String shortDescription = description.length() > 42
                     ? description.substring(0, 39) + "..." : description;
             text(canvas, shortDescription, row.left + dp(10), row.top + dp(36),
@@ -334,6 +470,12 @@ final class AstryxOverlayController {
             canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), dp(18), dp(18), paint);
             paint.setColor(0xFF4356A8);
             canvas.drawRoundRect(new RectF(0, 0, getWidth(), dp(7)), dp(5), dp(5), paint);
+            if (selectedModuleId != null) {
+                drawConfigScreen(canvas);
+                text(canvas, "Tap a setting to change it  ·  ‹ to return",
+                        dp(14), getHeight() - dp(15), dp(8), 0xFF7B8292, false);
+                return;
+            }
             text(canvas, "✦  ASTRYX", dp(18), dp(38), dp(19), 0xFF22283A, true);
             text(canvas, "NATIVE MODULES  ·  by Afterdarkz1", dp(18), dp(58), dp(9), 0xFF7B8292, false);
             JSONArray items = modules();
@@ -392,6 +534,26 @@ final class AstryxOverlayController {
             if (event.getAction() != MotionEvent.ACTION_UP) return true;
             if (dragged) return true;
             float y = event.getY();
+            if (selectedModuleId != null) {
+                if (y < dp(70) && event.getX() < dp(100)) {
+                    selectedModuleId = null;
+                    selectedModuleName = null;
+                    configScrollOffset = 0;
+                    invalidate();
+                    return true;
+                }
+                if (y >= dp(88)) {
+                    int slot = (int) ((y - dp(88)) / dp(53));
+                    JSONObject module = findModule(selectedModuleId);
+                    JSONArray configs = module == null ? null : module.optJSONArray("configs");
+                    int index = configScrollOffset + slot;
+                    if (configs != null && slot >= 0 && index < configs.length()) {
+                        JSONObject config = configs.optJSONObject(index);
+                        if (config != null) changeConfig(config, event.getX());
+                    }
+                }
+                return true;
+            }
             if (y < dp(52) && event.getX() > getWidth() - dp(54)) {
                 closePanel();
                 return true;
@@ -405,8 +567,14 @@ final class AstryxOverlayController {
                     if (module != null) {
                         String id = module.optString("module_id", "");
                         if (!id.isEmpty()) {
-                            ExternalModBridge.toggleExternalMod(id,
-                                    !module.optBoolean("enabled", false));
+                            if (event.getX() > getWidth() - dp(62)) {
+                                ExternalModBridge.toggleExternalMod(id,
+                                        !module.optBoolean("enabled", false));
+                            } else {
+                                selectedModuleId = id;
+                                selectedModuleName = module.optString("display_name", "Settings");
+                                configScrollOffset = 0;
+                            }
                         }
                     }
                 }
