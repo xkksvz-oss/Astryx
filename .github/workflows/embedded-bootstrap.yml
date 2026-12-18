@@ -239,5 +239,5 @@ jobs:
             android/app/build/outputs/apk/debug/app-debug.apk
             ASTRYX-embedded-runtime.zip
             tools/patch_minecraft_apk.py
-            native/EMBEDDED_MINECRAFT_RUNTIME.md
+            docs/EMBEDDED_RUNTIME.md
           if-no-files-found: error
