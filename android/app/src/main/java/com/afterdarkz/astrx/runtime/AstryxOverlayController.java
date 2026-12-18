@@ -1,7 +1,10 @@
 package com.afterdarkz.astrx.runtime;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -14,9 +17,16 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.EditText;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import org.levimc.launcher.core.mods.inbuilt.ExternalModBridge;
 
 final class AstryxOverlayController {
@@ -37,6 +47,7 @@ final class AstryxOverlayController {
             if (!attached || disposed) return;
             if (hudView != null) hudView.invalidate();
             if (panelView != null) panelView.invalidate();
+            refreshExternalButtons();
             main.postDelayed(this, 250L);
         }
     };
@@ -44,6 +55,7 @@ final class AstryxOverlayController {
     private View hudView;
     private View floatingButton;
     private View panelView;
+    private final Map<String, TouchButton> touchButtons = new HashMap<>();
     private boolean attached;
     private boolean resumed;
     private boolean panelVisible;
@@ -138,6 +150,8 @@ final class AstryxOverlayController {
         closePanel();
         removeView(floatingButton);
         removeView(hudView);
+        for (TouchButton button : touchButtons.values()) removeView(button);
+        touchButtons.clear();
         floatingButton = null;
         hudView = null;
     }
@@ -184,6 +198,57 @@ final class AstryxOverlayController {
         if (panelView != null) panelView.postInvalidate();
     }
 
+    /** Mirrors buttons registered by native modules, without relying on LeviLauncher's overlay host. */
+    private void refreshExternalButtons() {
+        if (!attached || disposed) return;
+        final Set<String> visibleIds = new HashSet<>();
+        final int count = ExternalModBridge.getExternalButtonCount();
+        int visibleIndex = 0;
+        for (int i = 0; i < count; i++) {
+            final JSONObject info;
+            try {
+                info = new JSONObject(ExternalModBridge.getExternalButtonInfo(i));
+            } catch (Exception ignored) {
+                continue;
+            }
+            final String id = info.optString("button_id", "");
+            if (id.isEmpty() || !info.optBoolean("default_visible", true)
+                    || !info.optBoolean("module_enabled", false)) continue;
+
+            visibleIds.add(id);
+            TouchButton button = touchButtons.get(id);
+            WindowManager.LayoutParams p = params(dp(56), dp(56),
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+            p.gravity = Gravity.BOTTOM | Gravity.END;
+            p.x = dp(14);
+            p.y = dp(144 + visibleIndex * 66);
+            try {
+                if (button == null) {
+                    button = new TouchButton(info);
+                    windows.addView(button, p);
+                    touchButtons.put(id, button);
+                } else {
+                    button.updateInfo(info);
+                    windows.updateViewLayout(button, p);
+                }
+                visibleIndex++;
+            } catch (RuntimeException error) {
+                LogBridge.error("ASTRYX native button attach failed: " + id, error);
+                if (button != null) {
+                    removeView(button);
+                    touchButtons.remove(id);
+                }
+            }
+        }
+
+        ArrayList<String> stale = new ArrayList<>();
+        for (String id : touchButtons.keySet()) {
+            if (!visibleIds.contains(id)) stale.add(id);
+        }
+        for (String id : stale) removeView(touchButtons.remove(id));
+    }
+
     private boolean enabled(String key, boolean fallback) {
         return preferences.getBoolean(key, fallback);
     }
@@ -197,6 +262,114 @@ final class AstryxOverlayController {
         long seconds = Math.max(0L, (SystemClock.elapsedRealtime() - sessionStart) / 1000L);
         return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d",
                 seconds / 3600L, (seconds / 60L) % 60L, seconds % 60L);
+    }
+
+    private final class TouchButton extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private String buttonId;
+        private String title;
+        private String label;
+        private int behavior;
+        private int normalColor;
+        private int activeColor;
+        private int borderColor;
+        private int textColor;
+        private boolean active;
+        private Bitmap icon;
+
+        TouchButton(JSONObject info) {
+            super(activity);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            updateInfo(info);
+        }
+
+        void updateInfo(JSONObject info) {
+            buttonId = info.optString("button_id", "");
+            title = info.optString("display_name", "Module");
+            label = info.optString("label", title);
+            behavior = info.optInt("behavior", 0);
+            JSONObject style = info.optJSONObject("style");
+            normalColor = style == null ? 0xDD30384E : style.optInt("normal_bg_color", 0xDD30384E);
+            activeColor = style == null ? 0xEE5669C5 : style.optInt("active_bg_color", 0xEE5669C5);
+            borderColor = style == null ? 0xFF343B50 : style.optInt("border_color", 0xFF343B50);
+            textColor = style == null ? Color.WHITE : style.optInt("text_color", Color.WHITE);
+            if (Color.alpha(normalColor) < 80) normalColor = 0xDD30384E;
+            if (Color.alpha(activeColor) < 80) activeColor = 0xEE5669C5;
+            loadIcon();
+            invalidate();
+        }
+
+        private void loadIcon() {
+            icon = null;
+            if (buttonId == null || buttonId.isEmpty()) return;
+            byte[] bytes = ExternalModBridge.getExternalButtonIconBytes(
+                    buttonId, dp(40), dp(40), active);
+            if (bytes != null && bytes.length > 0) {
+                icon = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            }
+        }
+
+        private void dispatch(int event, float value) {
+            if (buttonId != null && !buttonId.isEmpty()) {
+                ExternalModBridge.dispatchExternalButtonEvent(buttonId, event, value);
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            bounds.set(dp(2), dp(2), getWidth() - dp(2), getHeight() - dp(2));
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(active ? activeColor : normalColor);
+            canvas.drawRoundRect(bounds, dp(13), dp(13), paint);
+            if (Color.alpha(borderColor) > 0) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1));
+                paint.setColor(borderColor);
+                canvas.drawRoundRect(bounds, dp(13), dp(13), paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            if (icon != null) {
+                RectF iconRect = new RectF(
+                        getWidth() * 0.18f, getHeight() * 0.18f,
+                        getWidth() * 0.82f, getHeight() * 0.82f);
+                canvas.drawBitmap(icon, null, iconRect, paint);
+            } else {
+                paint.setColor(textColor == 0 ? Color.WHITE : textColor);
+                paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(dp(13));
+                String shown = label == null || label.isEmpty() ? title : label;
+                if (shown.length() > 8) shown = shown.substring(0, 8);
+                canvas.drawText(shown, getWidth() / 2f,
+                        getHeight() / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+            }
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (behavior == 1) dispatch(1, 1f); // ButtonEvent.Down
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (behavior == 2) { // ButtonBehavior.Toggle
+                        active = !active;
+                        dispatch(3, active ? 1f : 0f); // ButtonEvent.StateChanged
+                        loadIcon();
+                    } else if (behavior == 1) {
+                        dispatch(2, 0f); // ButtonEvent.Up
+                    } else {
+                        dispatch(0, 1f); // ButtonEvent.Click
+                    }
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (behavior == 1) dispatch(2, 0f);
+                    return true;
+                default:
+                    return true;
+            }
+        }
     }
 
     private final class FloatingButton extends View {
@@ -241,6 +414,7 @@ final class AstryxOverlayController {
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            nativeRenderer.draw(canvas);
             float x = dp(12), y = dp(48), line = dp(20), width = dp(150);
             int count = (enabled(KEY_TAG, true) ? 1 : 0)
                     + (enabled(KEY_CLOCK, false) ? 1 : 0)
@@ -267,7 +441,6 @@ final class AstryxOverlayController {
             if (enabled(KEY_SESSION, false)) {
                 canvas.drawText("Sesión  " + elapsed(), x + dp(10), baseline, paint);
             }
-            nativeRenderer.draw(canvas);
         }
     }
 
@@ -414,6 +587,9 @@ final class AstryxOverlayController {
                 int index = 0;
                 for (int i = 0; i < keys.length; i++) if (keys[i] == current) index = i;
                 next = Integer.toString(keys[(index + 1) % keys.length]);
+            } else if (type == 6) {
+                editTextConfig(config, key, value);
+                return;
             } else if (type == 7) {
                 next = "true";
             } else {
@@ -422,6 +598,23 @@ final class AstryxOverlayController {
             ExternalModBridge.setExternalModConfig(selectedModuleId, key, next);
             invalidate();
             if (hudView != null) hudView.invalidate();
+        }
+
+        private void editTextConfig(JSONObject config, String key, String currentValue) {
+            EditText editor = new EditText(activity);
+            editor.setSingleLine(true);
+            editor.setText(currentValue);
+            editor.setSelection(editor.length());
+            new AlertDialog.Builder(activity)
+                    .setTitle(config.optString("display_name", key))
+                    .setView(editor)
+                    .setPositiveButton("Save", (dialog, which) -> {
+                        ExternalModBridge.setExternalModConfig(
+                                selectedModuleId, key, editor.getText().toString());
+                        invalidate();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
         }
 
         private void drawModuleRow(Canvas canvas, JSONObject module, float top) {
