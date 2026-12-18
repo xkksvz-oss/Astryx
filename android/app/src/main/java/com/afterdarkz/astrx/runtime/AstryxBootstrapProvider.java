@@ -47,8 +47,9 @@ public final class AstryxBootstrapProvider extends ContentProvider
                 controllers.put(activity, controller);
             }
         }
-        AstryxOverlayController target = controller;
-        activity.getWindow().getDecorView().post(target::onResume);
+        // ActivityLifecycleCallbacks are delivered on the main thread. Resume
+        // synchronously so a fast pause cannot be overtaken by a stale posted attach.
+        controller.onResume();
     }
 
     @Override
