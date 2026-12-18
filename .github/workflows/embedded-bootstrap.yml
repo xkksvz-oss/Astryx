@@ -125,13 +125,24 @@ jobs:
           cp "$CXX_SHARED" ../../native/build/libc++_shared.so
           unzip -t ../../native/build/ASTRYX-native-arm64.levipack
           readelf -h ../../native/build/libpreloader.so | grep -F "AArch64"
+          unzip -p ../../native/build/ASTRYX-native-arm64.levipack libBedrockTools.so > ../../native/build/libBedrockTools.so
+          readelf -d ../../native/build/libBedrockTools.so | grep -F "libpreloader.so"
+          readelf -d ../../native/build/libBedrockTools.so | grep -F "libc++_shared.so"
+          readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_ModManager_nativeLoadMod__Ljava_lang_String_2Ljava_lang_String_2Lorg_levimc_launcher_core_mods_Mod_2"
+          readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_ModManager_nativeEnableLoadedMods"
+          readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_inbuilt_ExternalModBridge_nativeGetExternalModsInfo"
+          readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_inbuilt_ExternalModBridge_nativeGetDrawCommands"
           python - <<'PY'
-          import zipfile
+          import json, zipfile
           with zipfile.ZipFile("../../native/build/ASTRYX-native-arm64.levipack") as z:
               assert z.testzip() is None
               assert "libBedrockTools.so" in z.namelist()
               assert "manifest.json" in z.namelist()
-              print("BedrockTools module archive verified.")
+              manifest = json.loads(z.read("manifest.json"))
+              assert manifest["type"] == "preload-native"
+              assert manifest["entry"] == "libBedrockTools.so"
+              assert manifest["minecraft_versions"] == ["1.26.60.4"]
+              print("BedrockTools module archive and target version verified.")
           PY
 
       - name: Set up Gradle
@@ -166,8 +177,14 @@ jobs:
               if not dex or "lib/arm64-v8a/libastryx_runtime.so" not in z.namelist():
                   raise SystemExit("The runtime DEX or ARM64 JNI library is missing")
               joined = b"".join(z.read(n) for n in dex)
-              if b"AstryxBootstrapProvider" not in joined:
-                  raise SystemExit("Bootstrap provider class is not present in DEX")
+              required_classes = (
+                  b"AstryxBootstrapProvider", b"EmbeddedModuleLoader",
+                  b"NativeHudRenderer", b"org/levimc/launcher/core/mods/ModManager",
+                  b"org/levimc/launcher/core/mods/inbuilt/ExternalModBridge"
+              )
+              missing = [name.decode("ascii") for name in required_classes if name not in joined]
+              if missing:
+                  raise SystemExit("Missing native module bridge classes: " + ", ".join(missing))
               for name in dex:
                   (out / name).write_bytes(z.read(name))
               native = "lib/arm64-v8a/libastryx_runtime.so"
