@@ -228,7 +228,12 @@ final class AstryxOverlayController {
 
     private final class HudView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final NativeHudRenderer nativeRenderer = new NativeHudRenderer(activity);
         HudView() { super(activity); }
+        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight);
+            nativeRenderer.setSurfaceSize(width, height);
+        }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float x = dp(12), y = dp(48), line = dp(20), width = dp(150);
@@ -257,6 +262,7 @@ final class AstryxOverlayController {
             if (enabled(KEY_SESSION, false)) {
                 canvas.drawText("Sesión  " + elapsed(), x + dp(10), baseline, paint);
             }
+            nativeRenderer.draw(canvas);
         }
     }
 
