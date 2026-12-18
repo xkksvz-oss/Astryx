@@ -27,6 +27,7 @@ NATIVE_LIBRARIES = (
     "lib/arm64-v8a/libc++_shared.so",
 )
 MODULE_ASSET = "assets/astryx/ASTRYX.levipack"
+LIBCXX_ENTRY = "lib/arm64-v8a/libc++_shared.so"
 DEX_RE = re.compile(r"^classes(?:(\d+))?\.dex$")
 
 
@@ -160,9 +161,14 @@ def merge_payload(unsigned_apk: Path, output_apk: Path,
         existing_dex = [dex_number(n) for n in names if DEX_RE.fullmatch(n)]
         if not existing_dex:
             raise RuntimeError("Rebuilt APK contains no classes.dex")
-        collisions = sorted(set(NATIVE_LIBRARIES) & set(names))
-        if collisions:
-            raise RuntimeError("Minecraft APK already contains ASTRYX native library paths: " + ", ".join(collisions))
+        collisions = set(NATIVE_LIBRARIES) & set(names)
+        unexpected = sorted(collisions - {LIBCXX_ENTRY})
+        if unexpected:
+            raise RuntimeError("Minecraft APK already contains ASTRYX native library paths: " + ", ".join(unexpected))
+        if LIBCXX_ENTRY in names:
+            existing_libcxx = source.read(LIBCXX_ENTRY)
+            if len(existing_libcxx) < 4096 or existing_libcxx[:4] != b"\\x7fELF" or int.from_bytes(existing_libcxx[18:20], "little") != 183:
+                raise RuntimeError("Minecraft APK's existing libc++_shared.so is not a valid ARM64 ELF")
         if MODULE_ASSET in names:
             raise RuntimeError("Minecraft APK already contains the ASTRYX native module asset")
         next_dex = max(existing_dex) + 1
@@ -182,6 +188,10 @@ def merge_payload(unsigned_apk: Path, output_apk: Path,
                 next_dex += 1
 
             for entry, data in libraries.items():
+                # Keep Minecraft's own ARM64 libc++ runtime when it already has one.
+                # The C++ ABI is stable; replacing the game's runtime can break unrelated native code.
+                if entry == LIBCXX_ENTRY and entry in names:
+                    continue
                 target.writestr(entry, data, compress_type=zipfile.ZIP_STORED)
             target.writestr(MODULE_ASSET, module_pack, compress_type=zipfile.ZIP_DEFLATED)
 
