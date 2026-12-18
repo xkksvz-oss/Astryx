@@ -117,7 +117,19 @@ jobs:
           set -euo pipefail
           xmake f -y -p android -a arm64-v8a -m release \
             --ndk="$ANDROID_NDK_HOME" --ndk_sdkver=28 --ndk_stdcxx=c++_shared
-          xmake -r -y
+          if ! xmake -r -y; then
+            echo "::group::Preloader CMake package failure log"
+            for log in \
+              build/.packages/p/preloader/latest/cache/installdir.failed/logs/install.txt \
+              build/.packages/p/preloader/latest/cache/installdir.failed/logs/*.txt; do
+              if [ -f "$log" ]; then
+                echo "===== $log ====="
+                tail -n 500 "$log"
+              fi
+            done
+            echo "::endgroup::"
+            exit 1
+          fi
           PACKAGE="$(find . -type f -name 'BedrockTools.levipack' -print -quit)"
           test -n "$PACKAGE"
           python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
