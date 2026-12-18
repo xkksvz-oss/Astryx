@@ -94,27 +94,43 @@ jobs:
           source = path.read_text(encoding="utf-8")
           start = source.index('package("preloader")')
           end = source.index("package_end()", start) + len("package_end()")
-          replacement = '''package("preloader")
-              set_homepage("https://github.com/LiteLDev/preloader-android")
-              set_description("Pinned Preloader Android runtime")
-              set_sourcedir(path.join(os.projectdir(), "../preloader-android"))
-              add_includedirs("include")
-              add_links("preloader")
-              add_deps("cmake")
-              on_install("android", function (package)
-                  import("package.tools.cmake").install(package, {
-                      "-DANDROID_STL=c++_shared",
-                      "-DCMAKE_ANDROID_STL_TYPE=c++_shared"
-                  })
-              end)
-          package_end()'''
-          path.write_text(source[:start] + replacement + source[end:], encoding="utf-8")
+          source = source[:start] + source[end:]
+          source = source.replace('add_requires("preloader")\\n', '')
+          source = source.replace('add_packages("preloader", "nlohmann_json", "glm", "entt", "fmt")',
+                                  'add_packages("nlohmann_json", "glm", "entt", "fmt")')
+          source = source.replace('add_includedirs("src", "third_party")',
+                                  'add_includedirs("src", "third_party", "../preloader-install/include")')
+          anchor = '    add_packages("nlohmann_json", "glm", "entt", "fmt")\\n'
+          replacement = anchor + '    add_linkdirs("../preloader-install/lib")\\n    add_links("preloader")\\n'
+          if source.count(anchor) != 1:
+              raise SystemExit("Cannot patch BedrockTools local Preloader link")
+          source = source.replace(anchor, replacement, 1)
+          if 'add_packages("preloader"' in source or 'add_requires("preloader")' in source:
+              raise SystemExit("Preloader Xmake package dependency was not removed")
+          path.write_text(source, encoding="utf-8")
           PY
+
+      - name: Build pinned Preloader shared library
+        run: |
+          set -euo pipefail
+          cmake -S third_party/preloader-android -B third_party/preloader-android/build-astryx \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_ANDROID_STL_TYPE=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/preloader-install"
+          cmake --build third_party/preloader-android/build-astryx --parallel 2
+          cmake --install third_party/preloader-android/build-astryx
+          test -s preloader-install/lib/libpreloader.so
+          readelf -h preloader-install/lib/libpreloader.so | grep -F "AArch64"
 
       - name: Build BedrockTools module and Preloader dependency
         working-directory: third_party/BedrockTools
         run: |
           set -euo pipefail
+          test -s ../../preloader-install/lib/libpreloader.so
           xmake f -y -p android -a arm64-v8a -m release \
             --ndk="$ANDROID_NDK_HOME" --ndk_sdkver=28 --ndk_stdcxx=c++_shared
           if ! xmake -r -y; then
@@ -149,8 +165,8 @@ jobs:
                   target.writestr(info, data)
           os.replace(temporary, path)
           PY
-          PRELOADER_SO="$(find "$HOME/.xmake" -type f -name libpreloader.so -print -quit)"
-          test -n "$PRELOADER_SO"
+          PRELOADER_SO="../../preloader-install/lib/libpreloader.so"
+          test -s "$PRELOADER_SO"
           CXX_SHARED="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
           test -f "$CXX_SHARED"
           mkdir -p ../../native/build
