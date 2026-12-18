@@ -89,22 +89,35 @@ jobs:
           python tools/prepare_native_mod.py third_party/BedrockTools
           python tools/prepare_preloader.py third_party/preloader-android
           python - <<'PY'
+          import re
           from pathlib import Path
           path = Path("third_party/BedrockTools/xmake.lua")
           source = path.read_text(encoding="utf-8")
-          start = source.index('package("preloader")')
-          end = source.index("package_end()", start) + len("package_end()")
-          source = source[:start] + source[end:]
-          source = source.replace('add_requires("preloader")\\n', '')
-          source = source.replace('add_packages("preloader", "nlohmann_json", "glm", "entt", "fmt")',
-                                  'add_packages("nlohmann_json", "glm", "entt", "fmt")')
-          source = source.replace('add_includedirs("src", "third_party")',
-                                  'add_includedirs("src", "third_party", "../preloader-install/include")')
-          anchor = '    add_packages("nlohmann_json", "glm", "entt", "fmt")\\n'
-          replacement = anchor + '    add_linkdirs("../preloader-install/lib")\\n    add_links("preloader")\\n'
-          if source.count(anchor) != 1:
-              raise SystemExit("Cannot patch BedrockTools local Preloader link")
-          source = source.replace(anchor, replacement, 1)
+          source, removed = re.subn(r'(?ms)^package\\("preloader"\\)\\s*.*?^package_end\\(\\)\\s*', '', source, count=1)
+          if removed != 1:
+              raise SystemExit("Cannot remove BedrockTools Preloader package wrapper")
+          lines = source.splitlines()
+          lines = [line for line in lines if line.strip() != 'add_requires("preloader")']
+          package_rows = [i for i, line in enumerate(lines)
+                          if line.strip().startswith('add_packages("preloader",')]
+          if len(package_rows) != 1:
+              raise SystemExit("Cannot locate BedrockTools Preloader package link")
+          i = package_rows[0]
+          indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+          lines[i] = indent + 'add_packages("nlohmann_json", "glm", "entt", "fmt")'
+          lines[i + 1:i + 1] = [
+              indent + 'add_linkdirs("../preloader-install/lib")',
+              indent + 'add_links("preloader")'
+          ]
+          include_rows = [i for i, line in enumerate(lines)
+                          if line.strip() == 'add_includedirs("src", "third_party")']
+          if len(include_rows) != 1:
+              raise SystemExit("Cannot locate BedrockTools include directory")
+          i = include_rows[0]
+          lines[i] = lines[i].replace(
+              'add_includedirs("src", "third_party")',
+              'add_includedirs("src", "third_party", "../preloader-install/include")')
+          source = "\\n".join(lines) + "\\n"
           if 'add_packages("preloader"' in source or 'add_requires("preloader")' in source:
               raise SystemExit("Preloader Xmake package dependency was not removed")
           path.write_text(source, encoding="utf-8")
