@@ -111,6 +111,12 @@ def main() -> int:
         content = content.replace(anchor, addition, 1)
         cmake.write_text(content, encoding="utf-8")
 
+    patched = cmake.read_text(encoding="utf-8")
+    if patched.count("src/pl/runtime/ModManagerJni.cpp") != 1:
+        raise RuntimeError("Preloader JNI loader source was not added exactly once")
+    if "PRELOADER_SOURCES" not in patched:
+        raise RuntimeError("Preloader CMake source list is missing")
+
     print("Added ASTRYX JNI exports for nativeLoadMod, enable and unload.")
     return 0
 
