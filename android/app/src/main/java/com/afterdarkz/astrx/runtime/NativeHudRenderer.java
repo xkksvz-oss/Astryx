@@ -154,7 +154,8 @@ final class NativeHudRenderer {
         if (index >= fontIds.length) return null;
         String id = fontIds[index];
         if (id == null || id.isEmpty()) return null;
-        if (fonts.containsKey(id)) return fonts.get(id);
+        Typeface cached = fonts.get(id);
+        if (cached != null) return cached;
         Typeface result = null;
         File temp = null;
         try {
@@ -176,7 +177,8 @@ final class NativeHudRenderer {
         if (index >= imageIds.length) return null;
         String id = imageIds[index];
         if (id == null || id.isEmpty()) return null;
-        if (images.containsKey(id)) return images.get(id);
+        Bitmap cached = images.get(id);
+        if (cached != null) return cached;
         Bitmap result = null;
         try {
             Object[] data = ExternalModBridge.nativeGetRegisteredImage(id);
