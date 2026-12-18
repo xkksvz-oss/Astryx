@@ -167,7 +167,7 @@ def merge_payload(unsigned_apk: Path, output_apk: Path,
             raise RuntimeError("Minecraft APK already contains ASTRYX native library paths: " + ", ".join(unexpected))
         if LIBCXX_ENTRY in names:
             existing_libcxx = source.read(LIBCXX_ENTRY)
-            if len(existing_libcxx) < 4096 or existing_libcxx[:4] != b"\\x7fELF" or int.from_bytes(existing_libcxx[18:20], "little") != 183:
+            if len(existing_libcxx) < 4096 or existing_libcxx[:4] != b"\x7fELF" or int.from_bytes(existing_libcxx[18:20], "little") != 183:
                 raise RuntimeError("Minecraft APK's existing libc++_shared.so is not a valid ARM64 ELF")
         if MODULE_ASSET in names:
             raise RuntimeError("Minecraft APK already contains the ASTRYX native module asset")
