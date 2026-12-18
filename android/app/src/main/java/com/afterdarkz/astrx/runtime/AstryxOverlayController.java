@@ -36,6 +36,7 @@ final class AstryxOverlayController {
         @Override public void run() {
             if (!attached || disposed) return;
             if (hudView != null) hudView.invalidate();
+            if (panelView != null) panelView.invalidate();
             main.postDelayed(this, 250L);
         }
     };
