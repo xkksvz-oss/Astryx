@@ -97,6 +97,8 @@ jobs:
               set_homepage("https://github.com/LiteLDev/preloader-android")
               set_description("Pinned Preloader Android runtime")
               set_sourcedir(path.join(os.projectdir(), "../preloader-android"))
+              add_includedirs("include")
+              add_links("preloader")
               add_deps("cmake")
               on_install("android", function (package)
                   import("package.tools.cmake").install(package)
