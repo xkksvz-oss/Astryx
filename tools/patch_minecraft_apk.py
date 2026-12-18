@@ -21,6 +21,12 @@ from pathlib import Path
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
 PROVIDER = "com.afterdarkz.astrx.runtime.AstryxBootstrapProvider"
 NATIVE_ENTRY = "lib/arm64-v8a/libastryx_runtime.so"
+NATIVE_LIBRARIES = (
+    NATIVE_ENTRY,
+    "lib/arm64-v8a/libpreloader.so",
+    "lib/arm64-v8a/libc++_shared.so",
+)
+MODULE_ASSET = "assets/astryx/ASTRYX.levipack"
 DEX_RE = re.compile(r"^classes(?:(\d+))?\.dex$")
 
 
@@ -55,13 +61,15 @@ def find_sdk_tool(name: str) -> str:
     )
 
 
-def read_runtime(runtime_zip: Path) -> tuple[list[tuple[str, bytes]], bytes]:
+def read_runtime(runtime_zip: Path) -> tuple[list[tuple[str, bytes]], dict[str, bytes], bytes]:
     with zipfile.ZipFile(runtime_zip) as archive:
         if archive.testzip() is not None:
             raise RuntimeError("Runtime payload ZIP is corrupt")
         manifest = __import__("json").loads(archive.read("runtime-manifest.json"))
         if manifest.get("provider") != PROVIDER or manifest.get("abi") != "arm64-v8a":
             raise RuntimeError("Runtime package manifest is not a supported ASTRYX ARM64 payload")
+        if manifest.get("native_modules") != "BedrockTools HUD/visual allowlist":
+            raise RuntimeError("Runtime package does not contain the approved native module set")
         dex = sorted(
             (name, archive.read(name))
             for name in archive.namelist()
@@ -69,12 +77,32 @@ def read_runtime(runtime_zip: Path) -> tuple[list[tuple[str, bytes]], bytes]:
         )
         if not dex:
             raise RuntimeError("Runtime package contains no DEX files")
-        native = archive.read(NATIVE_ENTRY)
-        if len(native) < 4096 or native[:4] != b"\x7fELF" or int.from_bytes(native[18:20], "little") != 183:
-            raise RuntimeError("ASTRYX native library is missing or not an ELF binary")
+        libraries: dict[str, bytes] = {}
+        for entry in NATIVE_LIBRARIES:
+            try:
+                data = archive.read(entry)
+            except KeyError as error:
+                raise RuntimeError(f"Required native library is missing: {entry}") from error
+            if len(data) < 4096 or data[:4] != b"\\x7fELF" or int.from_bytes(data[18:20], "little") != 183:
+                raise RuntimeError(f"Native library is missing or not AArch64: {entry}")
+            libraries[entry] = data
+        try:
+            module_pack = archive.read(MODULE_ASSET)
+        except KeyError as error:
+            raise RuntimeError("Embedded BedrockTools module pack is missing") from error
+        with zipfile.ZipFile(__import__("io").BytesIO(module_pack)) as package:
+            if package.testzip() is not None:
+                raise RuntimeError("Embedded BedrockTools module package is corrupt")
+            module_manifest = __import__("json").loads(package.read("manifest.json"))
+            if module_manifest.get("type") != "preload-native" or module_manifest.get("entry") != "libBedrockTools.so":
+                raise RuntimeError("Embedded native module manifest is invalid")
+            if module_manifest.get("minecraft_versions") != ["1.26.60.4"]:
+                raise RuntimeError("Native modules are not pinned to Minecraft 1.26.60.4")
+            if "libBedrockTools.so" not in package.namelist():
+                raise RuntimeError("BedrockTools native entry library is missing")
         if not any(b"AstryxBootstrapProvider" in data for _, data in dex):
             raise RuntimeError("ASTRYX bootstrap class is missing from runtime DEX")
-        return dex, native
+        return dex, libraries, module_pack
 
 
 def add_provider(manifest_path: Path, expected_package: str) -> str:
@@ -123,14 +151,18 @@ def dex_number(name: str) -> int:
 
 
 def merge_payload(unsigned_apk: Path, output_apk: Path,
-                  dex_files: list[tuple[str, bytes]], native: bytes) -> None:
+                  dex_files: list[tuple[str, bytes]], libraries: dict[str, bytes],
+                  module_pack: bytes) -> None:
     with zipfile.ZipFile(unsigned_apk, "r") as source:
         names = source.namelist()
         existing_dex = [dex_number(n) for n in names if DEX_RE.fullmatch(n)]
         if not existing_dex:
             raise RuntimeError("Rebuilt APK contains no classes.dex")
-        if NATIVE_ENTRY in names:
-            raise RuntimeError("Minecraft APK already contains libastryx_runtime.so")
+        collisions = sorted(set(NATIVE_LIBRARIES) & set(names))
+        if collisions:
+            raise RuntimeError("Minecraft APK already contains ASTRYX native library paths: " + ", ".join(collisions))
+        if MODULE_ASSET in names:
+            raise RuntimeError("Minecraft APK already contains the ASTRYX native module asset")
         next_dex = max(existing_dex) + 1
 
         with zipfile.ZipFile(output_apk, "w") as target:
@@ -147,7 +179,9 @@ def merge_payload(unsigned_apk: Path, output_apk: Path,
                 target.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
                 next_dex += 1
 
-            target.writestr(NATIVE_ENTRY, native, compress_type=zipfile.ZIP_STORED)
+            for entry, data in libraries.items():
+                target.writestr(entry, data, compress_type=zipfile.ZIP_STORED)
+            target.writestr(MODULE_ASSET, module_pack, compress_type=zipfile.ZIP_DEFLATED)
 
 
 def ensure_keystore(path: Path, alias: str, password: str) -> None:
@@ -226,7 +260,7 @@ def main() -> int:
         package = add_provider(decoded / "AndroidManifest.xml", args.expected_package)
         run([apktool, "b", str(decoded), "-o", str(rebuilt)],
             label="Rebuild APK with in-process provider registration")
-        merge_payload(rebuilt, merged, dex_files, native)
+        merge_payload(rebuilt, merged, dex_files, libraries, module_pack)
 
         keystore = args.keystore.resolve() if args.keystore else output.with_suffix(".keystore")
         ensure_keystore(keystore, args.key_alias, args.keystore_password)
