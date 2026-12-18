@@ -1,32 +1,87 @@
-# ASTRYX embedded runtime (ARM64)
+# ASTRYX embedded Minecraft runtime (ARM64)
 
-This branch contains the first in-process runtime implementation. It is separate
-from the old LeviLauncher-based build.
+ASTRYX starts inside the Minecraft Bedrock Android process through a manifest
+ContentProvider. The module runtime is separate from LeviLauncher; it uses the
+pinned Preloader JNI/runtime API and an allowlisted BedrockTools native module.
 
-## What is implemented
+## In-process startup
 
-- `AstryxBootstrapProvider` is registered as an Android `ContentProvider`
-  so Android starts it inside the Minecraft package process.
-- The provider registers `Application.ActivityLifecycleCallbacks` and creates
-  the ASTRYX HUD only when the actual `com.mojang.minecraftpe` Activity is resumed.
-- The HUD and the floating star button use `TYPE_APPLICATION_PANEL` and the
-  Minecraft Activity window token. No `SYSTEM_ALERT_WINDOW` permission is requested.
-- Touching the star opens a panel with three implemented controls: client label,
-  local clock, and elapsed session timer. Their state is saved in Minecraft's
-  shared preferences.
-- The ARM64 JNI library is ASTRYX-owned and has a small frame/lifecycle API. It
-  does not copy Apollon's native library or depend on Preloader.
-- Pause/destroy callbacks remove the attached views, stop frame callbacks, and
-  release the Activity references.
+- `AstryxBootstrapProvider` is registered in the supplied Minecraft APK.
+- Android starts it inside `com.mojang.minecraftpe`.
+- It loads `libpreloader.so`, then extracts the packaged
+  `ASTRYX.levipack` into the app's private files directory.
+- A small JNI compatibility surface calls Preloader's existing native module
+  loader and module registry APIs.
+- BedrockTools detects the Minecraft process, waits for
+  `libminecraftpe.so`, resolves the version-specific signatures, and installs
+  its tick and EGL frame hooks.
+- The ClickGUI reads the live module registry. Switches call the Preloader
+  toggle API; HUD rendering consumes the native draw-command stream.
 
-## Build
+## Native module allowlist
 
-GitHub Actions workflow `embedded-bootstrap.yml` builds the Android shell
-and exports `ASTRYX-embedded-runtime.zip`. The ZIP contains the DEX files,
-`lib/arm64-v8a/libastryx_runtime.so`, and a runtime manifest.
+The build uses BedrockTools commit
+`3de9a7d641c8222a9bf536d828449a27b58cd20a` and Preloader commit
+`cc08b40a31471d3e2dedb267f5f17b28da2b0604`. The build preparation script
+removes unapproved module registrations and retains HUD/visual features only.
 
-The separately built debug APK is only a test host for verifying compilation.
-It is **not** Minecraft and is not the final installable client.
+Required module registrations checked by the build include:
+
+- FPS Counter
+- Armor HUD
+- Keystrokes
+- Ping Counter
+- Tab List
+- Zoom
+
+Other allowlisted visual/HUD modules include Fullbright, No Fog, Glint Color,
+Compass, Potion HUD, World Time, Totem Counter, Arrow Counter, Speed Display,
+View Model, Map Preview, Chat Heads, Chunk Border, Freelook, Cinematic Camera,
+Breadcrumbs, Light Overlay, Shulker Preview and Connected Glass.
+
+Player/combat automation, attack automation, movement automation, network
+manipulation and anti-cheat/bans evasion are not included in the allowlist.
+
+## Native dependencies and version lock
+
+The runtime payload contains:
+
+- `libastryx_runtime.so`: ASTRYX-owned JNI lifecycle/frame library.
+- `libpreloader.so`: pinned Preloader runtime and module bridge.
+- `libc++_shared.so`: Android C++ runtime dependency.
+- `assets/astryx/ASTRYX.levipack`: BedrockTools ARM64 module package.
+
+The native module package is pinned to Minecraft Bedrock **1.26.60.4**.
+Native signatures and offsets must not be assumed compatible with another
+Minecraft build. The APK packager validates the ABI, package manifest, and
+required native dependencies before signing a test copy.
+
+## Current module UI
+
+The in-game panel lists modules returned by the native Preloader registry.
+Tapping a module enables or disables the actual native module. The HUD canvas
+renders BedrockTools' native draw commands, including text, shapes, and
+registered image assets.
+
+The panel currently exposes module toggles; the full typed configuration
+editor (sliders, colors, keybinds and per-module settings) is still being
+implemented. A module is not considered runtime-verified just because it
+appears in the list.
+
+## Validation boundary
+
+CI verifies:
+
+- Java shim class names and Preloader JNI exports.
+- ARM64 ELF format for each bundled library.
+- BedrockTools' dependency on the bundled Preloader and C++ runtime.
+- The module package manifest and Minecraft version pin.
+- The allowlisted module registry and successful native compilation.
+
+A passing build does **not** prove that every hook resolves or that every HUD
+element behaves correctly on a physical device. Armor item textures, live ping,
+player-list data, input state, and performance still require gameplay testing
+on Minecraft 1.26.60.4 on ARM64 Android.
 
 ## Patch a local Minecraft APK
 
@@ -37,42 +92,16 @@ Requirements on the build computer:
 - Android SDK build-tools (`zipalign` and `apksigner`).
 - JDK 17+ (`keytool`).
 
-After downloading the runtime ZIP and `patch_minecraft_apk.py` from the workflow
-artifact, run:
+Run:
 
 ```bash
-python3 patch_minecraft_apk.py \\
-  --base Minecraft-ARM64.apk \\
-  --runtime ASTRYX-embedded-runtime.zip \\
+python3 patch_minecraft_apk.py \
+  --base Minecraft-ARM64.apk \
+  --runtime ASTRYX-embedded-runtime.zip \
   --output Minecraft-ASTRYX-test.apk
 ```
 
-The packager:
-1. Decodes the supplied APK using apktool.
-2. Registers the provider in the existing manifest without replacing the game's
-   Application class.
-3. Rebuilds the APK and adds ASTRYX DEX plus its ARM64 JNI library.
-4. Aligns, signs, and verifies a separate test APK.
-
-The script never changes the source APK, downloads Minecraft, or automatically
-uninstalls an app.
-
-## Installation and data warning
-
-The patched APK is signed with a local ASTRYX test key, not Mojang/Microsoft's
-original signing key. Android therefore will not install it as an update over
-the Google Play signature. A separate install with the same package ID requires
-the original app to be removed first; that can remove local game data. Back up
-worlds and app data before any uninstall/reinstall. This project does not perform
-that step automatically.
-
-## Current limitations
-
-- The provider, embedded panel, Java HUD controls, and JNI runtime compile path
-  are implemented here, but the APK must still be built against the exact Minecraft
-  base APK and tested on a device.
-- The initial controls are UI-only clock/session/client-label HUD options.
-  They do not claim to read Minecraft's world state or actual renderer FPS.
-- Native Bedrock data sources and version-specific rendering integration remain
-  separate work. No unverified offsets or copied proprietary libraries are used.
-- Only ARM64 is exported in this first integration.
+The tool never downloads Minecraft, changes the source APK, or uninstalls an
+application. It signs a separate test APK with a local test key. Android will
+not install that APK as an update over the Google Play signature. Back up
+worlds and app data before any uninstall/reinstall.
