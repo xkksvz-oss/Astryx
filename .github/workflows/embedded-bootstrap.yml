@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          TOKEN_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\\n')"
+          TOKEN_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)"
           git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${TOKEN_B64}"
           git fetch --no-tags --depth=1 origin "refs/heads/work/embedded-bootstrap-implementation"
           git checkout --detach FETCH_HEAD
