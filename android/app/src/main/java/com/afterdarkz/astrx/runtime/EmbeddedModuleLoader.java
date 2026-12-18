@@ -57,7 +57,7 @@ final class EmbeddedModuleLoader {
             ZipEntry entry;
             byte[] buffer = new byte[16 * 1024];
             while ((entry = zip.getNextEntry()) != null) {
-                String name = entry.getName().replace('\\\\', '/');
+                String name = entry.getName().replace('\\', '/');
                 if (name.isEmpty() || name.startsWith("/") || name.contains("../")
                         || name.equals("..")) {
                     throw new IllegalStateException("Unsafe module archive path: " + name);
