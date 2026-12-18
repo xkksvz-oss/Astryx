@@ -10,8 +10,10 @@ pinned Preloader JNI/runtime API and an allowlisted BedrockTools native module.
 - Android starts it inside `com.mojang.minecraftpe`.
 - It loads `libpreloader.so`, then extracts the packaged
   `ASTRYX.levipack` into the app's private files directory.
-- A small JNI compatibility surface calls Preloader's existing native module
-  loader and module registry APIs.
+- A small JNI compatibility surface calls Preloader's native module loader and
+  module registry APIs. ASTRYX adds its own JNI exports for loading, enabling,
+  disabling and unloading the module package; these are compiled into the
+  embedded Preloader library.
 - BedrockTools detects the Minecraft process, waits for
   `libminecraftpe.so`, resolves the version-specific signatures, and installs
   its tick and EGL frame hooks.
@@ -36,8 +38,9 @@ Required module registrations checked by the build include:
 
 Other allowlisted visual/HUD modules include Fullbright, No Fog, Glint Color,
 Compass, Potion HUD, World Time, Totem Counter, Arrow Counter, Speed Display,
-View Model, Map Preview, Chat Heads, Chunk Border, Freelook, Cinematic Camera,
-Breadcrumbs, Light Overlay, Shulker Preview and Connected Glass.
+View Model, Map Preview, Chat Heads, Chunk Border, Cinematic Camera, Breadcrumbs,
+Light Overlay, Shulker Preview and Connected Glass. Freelook is excluded because
+its launcher-specific touch-button host has not been ported to the embedded UI.
 
 Player/combat automation, attack automation, movement automation, network
 manipulation and anti-cheat/bans evasion are not included in the allowlist.
