@@ -87,6 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           python tools/prepare_native_mod.py third_party/BedrockTools
+          python tools/prepare_preloader.py third_party/preloader-android
           python - <<'PY'
           from pathlib import Path
           path = Path("third_party/BedrockTools/xmake.lua")
@@ -149,8 +150,10 @@ jobs:
           unzip -p ../../native/build/ASTRYX-native-arm64.levipack libBedrockTools.so > ../../native/build/libBedrockTools.so
           readelf -d ../../native/build/libBedrockTools.so | grep -F "libpreloader.so"
           readelf -d ../../native/build/libBedrockTools.so | grep -F "libc++_shared.so"
+          readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_ModManager_nativeLoadMod__Ljava_lang_String_2Lorg_levimc_launcher_core_mods_Mod_2"
           readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_ModManager_nativeLoadMod__Ljava_lang_String_2Ljava_lang_String_2Lorg_levimc_launcher_core_mods_Mod_2"
           readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_ModManager_nativeEnableLoadedMods"
+          readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_ModManager_nativeDisableAndUnloadLoadedMods"
           readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_inbuilt_ExternalModBridge_nativeGetExternalModsInfo"
           readelf --dyn-syms -W ../../native/build/libpreloader.so | grep -F "Java_org_levimc_launcher_core_mods_inbuilt_ExternalModBridge_nativeGetDrawCommands"
           python - <<'PY'
