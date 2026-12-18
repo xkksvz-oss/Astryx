@@ -70,6 +70,8 @@ def read_runtime(runtime_zip: Path) -> tuple[list[tuple[str, bytes]], dict[str, 
             raise RuntimeError("Runtime package manifest is not a supported ASTRYX ARM64 payload")
         if manifest.get("native_modules") != "BedrockTools HUD/visual allowlist":
             raise RuntimeError("Runtime package does not contain the approved native module set")
+        if manifest.get("minecraft_version") != "1.26.60.4":
+            raise RuntimeError("This runtime is pinned to Minecraft Bedrock 1.26.60.4")
         dex = sorted(
             (name, archive.read(name))
             for name in archive.namelist()
