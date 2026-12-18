@@ -1,5 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="ASTRYX" android:allowBackup="false">
+    <application
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:label="ASTRYX"
+        android:allowBackup="false">
+        <provider
+            android:name="com.afterdarkz.astrx.runtime.AstryxBootstrapProvider"
+            android:authorities="${applicationId}.astryx.bootstrap"
+            android:exported="false"
+            android:initOrder="100" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
