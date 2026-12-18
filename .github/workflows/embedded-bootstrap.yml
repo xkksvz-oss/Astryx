@@ -1,0 +1,125 @@
+name: ASTRYX embedded Minecraft runtime
+
+on:
+  push:
+    branches:
+      - "work/embedded-bootstrap-implementation"
+    paths:
+      - "android/**"
+      - "tools/**"
+      - ".github/workflows/embedded-bootstrap.yml"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: astryx-embedded-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout ASTRYX (SHA-256 Git repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          TOKEN_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\\n')"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${TOKEN_B64}"
+          git fetch --no-tags --depth=1 origin "refs/heads/work/embedded-bootstrap-implementation"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse --show-object-format)" = "sha256"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            cmake;3.22.1
+            ndk;27.2.12479018
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build standalone runtime and ARM64 JNI library
+        env:
+          ANDROID_NDK_HOME: ${{ runner.tool_cache }}/Android/Sdk/ndk/27.2.12479018
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_NDK_HOME"
+          gradle :android:app:assembleDebug --no-daemon
+
+      - name: Export injectable runtime payload and verify APK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, zipfile
+          apk = pathlib.Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          if not apk.is_file() or apk.stat().st_size == 0:
+              raise SystemExit("Debug APK is missing")
+          out = pathlib.Path("ASTRYX-embedded-runtime")
+          out.mkdir(exist_ok=True)
+          with zipfile.ZipFile(apk) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Broken APK entry: {bad}")
+              dex = sorted(n for n in z.namelist() if n == "classes.dex" or
+                           (n.startswith("classes") and n.endswith(".dex") and
+                            n[7:-4].isdigit()))
+              if not dex or "lib/arm64-v8a/libastryx_runtime.so" not in z.namelist():
+                  raise SystemExit("The runtime DEX or ARM64 JNI library is missing")
+              joined = b"".join(z.read(n) for n in dex)
+              if b"AstryxBootstrapProvider" not in joined:
+                  raise SystemExit("Bootstrap provider class is not present in DEX")
+              for name in dex:
+                  (out / name).write_bytes(z.read(name))
+              native = "lib/arm64-v8a/libastryx_runtime.so"
+              (out / "lib").mkdir(exist_ok=True)
+              (out / native).parent.mkdir(parents=True, exist_ok=True)
+              (out / native).write_bytes(z.read(native))
+          manifest = {
+              "provider": "com.afterdarkz.astrx.runtime.AstryxBootstrapProvider",
+              "native_library": "lib/arm64-v8a/libastryx_runtime.so",
+              "abi": "arm64-v8a",
+              "host_package": "com.mojang.minecraftpe",
+              "requires_manifest_provider": True
+          }
+          (out / "runtime-manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          with zipfile.ZipFile("ASTRYX-embedded-runtime.zip", "w",
+                               compression=zipfile.ZIP_DEFLATED) as z:
+              for path in sorted(out.rglob("*")):
+                  if path.is_file():
+                      z.write(path, path.relative_to(out).as_posix())
+          print("Verified provider DEX and ARM64 JNI payload.")
+          PY
+          python3 -m py_compile tools/patch_minecraft_apk.py
+
+      - name: Upload embedded runtime package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTRYX-embedded-runtime-arm64
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            ASTRYX-embedded-runtime.zip
+            tools/patch_minecraft_apk.py
+            native/EMBEDDED_MINECRAFT_RUNTIME.md
+          if-no-files-found: error
