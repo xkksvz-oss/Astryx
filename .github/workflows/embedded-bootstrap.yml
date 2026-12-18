@@ -120,6 +120,22 @@ jobs:
           PACKAGE="$(find . -type f -name 'BedrockTools.levipack' -print -quit)"
           test -n "$PACKAGE"
           python ../../tools/add_native_notice.py "$PACKAGE" LICENSE
+          python - "$PACKAGE" <<'PY'
+          import json, os, sys, tempfile, zipfile
+          path = sys.argv[1]
+          with zipfile.ZipFile(path, "r") as source:
+              entries = [(info, source.read(info.filename)) for info in source.infolist()]
+          manifest = json.loads(next(data for info, data in entries if info.filename == "manifest.json"))
+          manifest["minecraft_versions"] = ["1.26.60.4"]
+          fd, temporary = tempfile.mkstemp(suffix=".levipack", dir=os.path.dirname(path))
+          os.close(fd)
+          with zipfile.ZipFile(temporary, "w") as target:
+              for info, data in entries:
+                  if info.filename == "manifest.json":
+                      data = json.dumps(manifest, indent=2).encode("utf-8")
+                  target.writestr(info, data)
+          os.replace(temporary, path)
+          PY
           PRELOADER_SO="$(find "$HOME/.xmake" -type f -name libpreloader.so -print -quit)"
           test -n "$PRELOADER_SO"
           CXX_SHARED="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
