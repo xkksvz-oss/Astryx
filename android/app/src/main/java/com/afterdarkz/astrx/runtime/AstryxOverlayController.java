@@ -32,6 +32,7 @@ final class AstryxOverlayController {
     private View floatingButton;
     private View panelView;
     private boolean attached;
+    private boolean resumed;
     private boolean panelVisible;
     private boolean disposed;
     private long lastFrameNanos;
@@ -67,11 +68,16 @@ final class AstryxOverlayController {
         return p;
     }
 
+    void onResume() {
+        resumed = true;
+        attach();
+    }
+
     void attach() {
-        if (attached || disposed || activity.isFinishing()) return;
+        if (!resumed || attached || disposed || activity.isFinishing()) return;
         View decor = activity.getWindow().getDecorView();
         if (decor.getWindowToken() == null) {
-            decor.postDelayed(this::attach, 120L);
+            decor.postDelayed(() -> { if (resumed) attach(); }, 120L);
             return;
         }
 
@@ -109,6 +115,7 @@ final class AstryxOverlayController {
     }
 
     void detach() {
+        resumed = false;
         if (!attached) return;
         attached = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
