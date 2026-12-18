@@ -14,12 +14,12 @@ ALLOWED_MODULES = {
     "PotCounterModule", "SpeedDisplayModule", "DebugMenuModule", "ViewModelModule",
     "MapPreviewModule", "ChatHeadsModule", "ColoredLightsModule", "SwingModifierModule",
     "KeystrokesModule", "ThirdPersonNametagModule", "TablistModule", "ChunkBorderModule",
-    "ZoomModule", "CinematicCameraModule", "BreadcrumbsModule",
+    "ZoomModule", "CinematicCameraModule", "BreadcrumbsModule", "FreelookModule",
     "LightOverlayModule", "ShulkerPreviewModule", "ConnectedGlassModule",
 }
 REQUIRED_MODULES = {
     "ArmorHudModule", "KeystrokesModule", "PingCounterModule",
-    "TablistModule", "ZoomModule", "FpsCounterModule",
+    "TablistModule", "ZoomModule", "FpsCounterModule", "FreelookModule",
 }
 METADATA = {
     "Name": "ASTRYX",
