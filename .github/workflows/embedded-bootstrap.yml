@@ -101,7 +101,10 @@ jobs:
               add_links("preloader")
               add_deps("cmake")
               on_install("android", function (package)
-                  import("package.tools.cmake").install(package)
+                  import("package.tools.cmake").install(package, {
+                      "-DANDROID_STL=c++_shared",
+                      "-DCMAKE_ANDROID_STL_TYPE=c++_shared"
+                  })
               end)
           package_end()'''
           path.write_text(source[:start] + replacement + source[end:], encoding="utf-8")
