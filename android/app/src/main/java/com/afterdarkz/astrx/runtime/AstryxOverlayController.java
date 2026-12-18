@@ -341,8 +341,10 @@ final class AstryxOverlayController {
             int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
             int maxScroll = Math.max(0, count - visible);
             scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
-            text(canvas, nativeReady ? (count + " modules detected") : "Native module bridge unavailable",
-                    dp(18), dp(84), dp(9), nativeReady ? 0xFF4356A8 : 0xFF8A6B2A, true);
+            String status = count > 0 ? (count + " modules detected")
+                    : (nativeReady ? "Waiting for Minecraft render hooks" : "Native module bridge unavailable");
+            text(canvas, status, dp(18), dp(84), dp(9),
+                    nativeReady ? 0xFF4356A8 : 0xFF8A6B2A, true);
             if (count == 0) {
                 text(canvas, "No native modules registered yet.", dp(18), dp(128),
                         dp(10), 0xFF777F91, false);
