@@ -21,7 +21,7 @@ from pathlib import Path
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
 PROVIDER = "com.afterdarkz.astrx.runtime.AstryxBootstrapProvider"
 NATIVE_ENTRY = "lib/arm64-v8a/libastryx_runtime.so"
-DEX_RE = re.compile(r"^classes(?:(\\d+))?\\.dex$")
+DEX_RE = re.compile(r"^classes(?:(\d+))?\.dex$")
 
 
 def run(command: list[str], *, label: str) -> None:
@@ -42,7 +42,7 @@ def find_sdk_tool(name: str) -> str:
         build_tools = Path(sdk) / "build-tools"
         if build_tools.is_dir():
             versions = sorted((p for p in build_tools.iterdir() if p.is_dir()),
-                              key=lambda p: tuple(int(x) for x in re.findall(r"\\d+", p.name)))
+                              key=lambda p: tuple(int(x) for x in re.findall(r"\d+", p.name)))
             for version in reversed(versions):
                 candidate = version / name
                 if candidate.is_file():
@@ -70,7 +70,7 @@ def read_runtime(runtime_zip: Path) -> tuple[list[tuple[str, bytes]], bytes]:
         if not dex:
             raise RuntimeError("Runtime package contains no DEX files")
         native = archive.read(NATIVE_ENTRY)
-        if len(native) < 4096 or native[:4] != b"\\x7fELF":
+        if len(native) < 4096 or native[:4] != b"\x7fELF" or int.from_bytes(native[18:20], "little") != 183:
             raise RuntimeError("ASTRYX native library is missing or not an ELF binary")
         if not any(b"AstryxBootstrapProvider" in data for _, data in dex):
             raise RuntimeError("ASTRYX bootstrap class is missing from runtime DEX")
