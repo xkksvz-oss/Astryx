@@ -63,10 +63,10 @@ Tapping a module enables or disables the actual native module. The HUD canvas
 renders BedrockTools' native draw commands, including text, shapes, and
 registered image assets.
 
-The panel currently exposes module toggles; the full typed configuration
-editor (sliders, colors, keybinds and per-module settings) is still being
-implemented. A module is not considered runtime-verified just because it
-appears in the list.
+The panel exposes live module toggles and a per-module settings view for
+boolean toggles, numeric sliders, radio choices, colors and common Android
+keybind values. Text-only settings are not yet editable. A module is not
+considered runtime-verified just because it appears in the list.
 
 ## Validation boundary
 
