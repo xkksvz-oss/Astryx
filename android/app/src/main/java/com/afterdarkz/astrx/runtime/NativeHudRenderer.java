@@ -12,7 +12,6 @@ import org.levimc.launcher.core.mods.inbuilt.ExternalModBridge;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -187,8 +186,18 @@ final class NativeHudRenderer {
                 int[] dimensions = (int[]) data[1];
                 if (dimensions.length >= 2 && dimensions[0] > 0 && dimensions[1] > 0
                         && (long) dimensions[0] * dimensions[1] * 4L == rgba.length) {
-                    result = Bitmap.createBitmap(dimensions[0], dimensions[1], Bitmap.Config.ARGB_8888);
-                    result.copyPixelsFromBuffer(ByteBuffer.wrap(rgba));
+                    int width = dimensions[0], height = dimensions[1];
+                    int[] argb = new int[width * height];
+                    for (int pixel = 0; pixel < argb.length; pixel++) {
+                        int offset = pixel * 4;
+                        int red = rgba[offset] & 0xFF;
+                        int green = rgba[offset + 1] & 0xFF;
+                        int blue = rgba[offset + 2] & 0xFF;
+                        int alpha = rgba[offset + 3] & 0xFF;
+                        argb[pixel] = (alpha << 24) | (red << 16) | (green << 8) | blue;
+                    }
+                    result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                    result.setPixels(argb, 0, width, 0, 0, width, height);
                 }
             }
         } catch (RuntimeException | LinkageError ignored) {
