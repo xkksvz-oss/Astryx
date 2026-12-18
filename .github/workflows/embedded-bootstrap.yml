@@ -103,6 +103,7 @@ jobs:
           }
           (out / "runtime-manifest.json").write_text(
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          with zipfile.ZipFile("ASTRYX-embedded-runtime.zip", "w",
                                compression=zipfile.ZIP_DEFLATED) as z:
               for path in sorted(out.rglob("*")):
                   if path.is_file():
