@@ -517,7 +517,7 @@ final class AstryxOverlayController {
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 touchStartY = event.getY();
-                touchStartScroll = scrollOffset;
+                touchStartScroll = selectedModuleId != null ? configScrollOffset : scrollOffset;
                 dragged = false;
                 return true;
             }
@@ -526,7 +526,19 @@ final class AstryxOverlayController {
                 if (Math.abs(delta) > dp(7)) dragged = true;
                 if (dragged) {
                     int pitch = Math.max(1, dp(53));
-                    scrollOffset = Math.max(0, touchStartScroll + Math.round(delta / pitch));
+                    if (selectedModuleId != null) {
+                        JSONObject module = findModule(selectedModuleId);
+                        JSONArray configs = module == null ? null : module.optJSONArray("configs");
+                        int count = configs == null ? 0 : configs.length();
+                        int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
+                        configScrollOffset = Math.max(0, Math.min(Math.max(0, count - visible),
+                                touchStartScroll + Math.round(delta / pitch)));
+                    } else {
+                        JSONArray items = modules();
+                        int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
+                        scrollOffset = Math.max(0, Math.min(Math.max(0, items.length() - visible),
+                                touchStartScroll + Math.round(delta / pitch)));
+                    }
                     invalidate();
                 }
                 return true;
