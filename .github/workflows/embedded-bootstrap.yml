@@ -93,7 +93,7 @@ jobs:
           from pathlib import Path
           path = Path("third_party/BedrockTools/xmake.lua")
           source = path.read_text(encoding="utf-8")
-          source, removed = re.subn(r'(?ms)^package\\("preloader"\\)\\s*.*?^package_end\\(\\)\\s*', '', source, count=1)
+          source, removed = re.subn(r'(?ms)^package\("preloader"\)\s*.*?^package_end\(\)\s*', '', source, count=1)
           if removed != 1:
               raise SystemExit("Cannot remove BedrockTools Preloader package wrapper")
           lines = source.splitlines()
@@ -117,7 +117,7 @@ jobs:
           lines[i] = lines[i].replace(
               'add_includedirs("src", "third_party")',
               'add_includedirs("src", "third_party", "../preloader-install/include")')
-          source = "\\n".join(lines) + "\\n"
+          source = "\n".join(lines) + "\n"
           if 'add_packages("preloader"' in source or 'add_requires("preloader")' in source:
               raise SystemExit("Preloader Xmake package dependency was not removed")
           path.write_text(source, encoding="utf-8")
