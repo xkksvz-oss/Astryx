@@ -474,6 +474,142 @@ final class AstryxOverlayController {
             return null;
         }
 
+        private String legacyConfigValue(JSONArray legacy, String key) {
+            if (legacy == null || key == null || key.isEmpty()) return null;
+            for (int i = 0; i < legacy.length(); i++) {
+                JSONObject item = legacy.optJSONObject(i);
+                if (item != null && key.equals(item.optString("key", ""))) {
+                    return item.optString("current_value", item.optString("default_value", ""));
+                }
+            }
+            return null;
+        }
+
+        private boolean conditionsMatch(JSONArray conditions, JSONArray legacy) {
+            if (conditions == null) return true;
+            for (int i = 0; i < conditions.length(); i++) {
+                JSONObject condition = conditions.optJSONObject(i);
+                if (condition == null) continue;
+                String actual = legacyConfigValue(legacy, condition.optString("key", ""));
+                String expected = condition.optString("value", "");
+                String op = condition.optString("op", "equals");
+                boolean truthy = actual != null && !actual.isEmpty()
+                        && !"false".equalsIgnoreCase(actual) && !"0".equals(actual);
+                boolean pass;
+                if ("truthy".equals(op)) pass = truthy;
+                else if ("falsy".equals(op)) pass = !truthy;
+                else if ("not_equals".equals(op)) pass = actual == null || !actual.equals(expected);
+                else if ("contains".equals(op)) pass = actual != null && actual.contains(expected);
+                else pass = actual != null && actual.equals(expected);
+                if (!pass) return false;
+            }
+            return true;
+        }
+
+        private JSONObject makeConfigRow(int type, String key, String label,
+                                          String value, JSONObject source) {
+            try {
+                JSONObject result = new JSONObject();
+                result.put("type", type);
+                result.put("key", key == null ? "" : key);
+                result.put("display_name", label == null ? "Setting" : label);
+                result.put("current_value", value == null ? "" : value);
+                result.put("default_value", source == null ? "" : source.optString("default_value", ""));
+                result.put("min_value", source == null ? "" : source.optString("min_value", ""));
+                result.put("max_value", source == null ? "" : source.optString("max_value", ""));
+                result.put("step", source == null ? "" : source.optString("step", ""));
+                result.put("description", source == null ? "" : source.optString("description", ""));
+                result.put("placeholder", source == null ? "" : source.optString("placeholder", ""));
+                result.put("action_value", source == null ? "true" : source.optString("action_value", "true"));
+                result.put("multiline", source != null
+                        && "multiline_text".equals(source.optString("type", "")));
+                result.put("disabled", source != null && source.optBoolean("disabled", false));
+                if (source != null && source.has("options")) result.put("options", source.optJSONArray("options"));
+                return result;
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+
+        private JSONArray configRows(JSONObject module) {
+            JSONArray legacy = module == null ? null : module.optJSONArray("configs");
+            String moduleId = module == null ? "" : module.optString("module_id", "");
+            if (moduleId.isEmpty()) return legacy == null ? new JSONArray() : legacy;
+            String rawSchema = ExternalModBridge.getExternalModConfigSchema(moduleId);
+            if (rawSchema == null || rawSchema.isEmpty()) {
+                return legacy == null ? new JSONArray() : legacy;
+            }
+            try {
+                JSONArray nodes = new JSONObject(rawSchema).optJSONArray("nodes");
+                if (nodes == null || nodes.length() == 0) return legacy == null ? new JSONArray() : legacy;
+                JSONArray rows = new JSONArray();
+                for (int i = 0; i < nodes.length(); i++) {
+                    JSONObject node = nodes.optJSONObject(i);
+                    if (node == null || !conditionsMatch(node.optJSONArray("visible_when"), legacy)) continue;
+                    String control = node.optString("type", "");
+                    String title = node.optString("title", node.optString("key", "Setting"));
+                    if ("section".equals(control) || "info".equals(control)) {
+                        JSONObject item = makeConfigRow("section".equals(control) ? 8 : 9,
+                                "", title, "", node);
+                        if (item != null) rows.put(item);
+                        continue;
+                    }
+                    if ("toggle_group".equals(control) || "multi_choice".equals(control)) {
+                        JSONObject group = makeConfigRow(8, "", title, "", node);
+                        if (group != null) rows.put(group);
+                        JSONArray options = node.optJSONArray("options");
+                        if (options == null) continue;
+                        for (int j = 0; j < options.length(); j++) {
+                            JSONObject option = options.optJSONObject(j);
+                            if (option == null || option.optBoolean("disabled", false)) continue;
+                            String optionKey = option.optString("key", option.optString("value", ""));
+                            if (optionKey.isEmpty()) continue;
+                            String current = legacyConfigValue(legacy, optionKey);
+                            if (current == null || current.isEmpty()) current = option.optString("current_value", "false");
+                            JSONObject toggle = makeConfigRow(0, optionKey,
+                                    option.optString("label", optionKey), current, option);
+                            if (toggle != null) rows.put(toggle);
+                        }
+                        continue;
+                    }
+                    int type;
+                    if ("toggle".equals(control)) type = 0;
+                    else if ("slider_int".equals(control)) type = 1;
+                    else if ("slider_float".equals(control)) type = 2;
+                    else if ("choice".equals(control)) type = 3;
+                    else if ("color".equals(control)) type = 4;
+                    else if ("keybind".equals(control)) type = 5;
+                    else if ("text".equals(control) || "multiline_text".equals(control)) type = 6;
+                    else if ("button".equals(control)) type = 7;
+                    else type = 6;
+                    String key = node.optString("key", node.optString("id", ""));
+                    if (key.isEmpty()) continue;
+                    String current = legacyConfigValue(legacy, key);
+                    if (current == null || current.isEmpty()) {
+                        current = node.optString("current_value", node.optString("default_value", ""));
+                    }
+                    JSONObject item = makeConfigRow(type, key, title, current, node);
+                    if (item != null) rows.put(item);
+                }
+                return rows.length() == 0 && legacy != null ? legacy : rows;
+            } catch (Exception ignored) {
+                return legacy == null ? new JSONArray() : legacy;
+            }
+        }
+
+        private String displayConfigValue(JSONObject config, String value) {
+            JSONArray options = config.optJSONArray("options");
+            if (options != null) {
+                for (int i = 0; i < options.length(); i++) {
+                    JSONObject option = options.optJSONObject(i);
+                    if (option != null && value.equals(option.optString("value", ""))) {
+                        return option.optString("label", value);
+                    }
+                }
+            }
+            return value;
+        }
+
         private void drawConfigScreen(Canvas canvas) {
             JSONObject module = findModule(selectedModuleId);
             if (module == null) {
@@ -483,8 +619,8 @@ final class AstryxOverlayController {
             text(canvas, "‹  MODULES", dp(16), dp(34), dp(11), 0xFF4356A8, true);
             text(canvas, selectedModuleName == null ? "Settings" : selectedModuleName,
                     dp(16), dp(65), dp(16), 0xFF22283A, true);
-            JSONArray configs = module.optJSONArray("configs");
-            int count = configs == null ? 0 : configs.length();
+            JSONArray configs = configRows(module);
+            int count = configs.length();
             int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
             int maxScroll = Math.max(0, count - visible);
             configScrollOffset = Math.max(0, Math.min(configScrollOffset, maxScroll));
@@ -499,14 +635,28 @@ final class AstryxOverlayController {
                 JSONObject config = configs.optJSONObject(index);
                 if (config == null) continue;
                 float top = dp(88) + slot * dp(53);
-                row.set(dp(14), top, getWidth() - dp(14), top + dp(48));
-                paint.setColor(0xFFF5F6FA);
-                canvas.drawRoundRect(row, dp(9), dp(9), paint);
+                int type = config.optInt("type", -1);
                 String label = config.optString("display_name", config.optString("key", "Setting"));
+                if (type == 8) {
+                    text(canvas, label, dp(18), top + dp(24), dp(10), 0xFF4356A8, true);
+                    paint.setColor(0xFFE4E7EF);
+                    canvas.drawRect(dp(18), top + dp(34), getWidth() - dp(18), top + dp(35), paint);
+                    continue;
+                }
+                row.set(dp(14), top, getWidth() - dp(14), top + dp(48));
+                paint.setColor(type == 9 ? 0xFFF0F2F8 : 0xFFF5F6FA);
+                canvas.drawRoundRect(row, dp(9), dp(9), paint);
                 text(canvas, label, row.left + dp(10), row.top + dp(18),
                         dp(10), 0xFF22283A, true);
-                int type = config.optInt("type", -1);
                 String value = config.optString("current_value", config.optString("default_value", ""));
+                if (type == 9) {
+                    String description = config.optString("description", "");
+                    text(canvas, description, row.left + dp(10), row.top + dp(35),
+                            dp(8), 0xFF777F91, false);
+                    continue;
+                }
+                value = displayConfigValue(config, value);
+
                 if (type == 0) {
                     boolean active = "true".equalsIgnoreCase(value);
                     float cx = row.right - dp(24), cy = row.centerY() + dp(4);
@@ -547,10 +697,10 @@ final class AstryxOverlayController {
         }
 
         private void changeConfig(JSONObject config, float touchX) {
-            if (config == null || selectedModuleId == null) return;
+            if (config == null || selectedModuleId == null || config.optBoolean("disabled", false)) return;
             String key = config.optString("key", "");
-            if (key.isEmpty()) return;
             int type = config.optInt("type", -1);
+            if (key.isEmpty() || type == 8 || type == 9) return;
             String value = config.optString("current_value", config.optString("default_value", ""));
             String next = value;
             if (type == 0) {
@@ -562,15 +712,29 @@ final class AstryxOverlayController {
                     float fraction = Math.max(0f, Math.min(1f,
                             (touchX - dp(24)) / Math.max(1f, getWidth() - dp(48))));
                     float selected = min + (max - min) * fraction;
+                    float step = Float.parseFloat(config.optString("step", "0"));
+                    if (step > 0f) selected = min + Math.round((selected - min) / step) * step;
+                    selected = Math.max(min, Math.min(max, selected));
                     next = type == 1 ? Integer.toString(Math.round(selected))
                             : Float.toString(selected);
                 } catch (NumberFormatException ignored) { return; }
             } else if (type == 3) {
                 java.util.ArrayList<String> options = new java.util.ArrayList<>();
-                String first = config.optString("default_value", "");
-                if (!first.isEmpty()) options.add(first);
-                String rest = config.optString("min_value", "");
-                for (String option : rest.split(",")) if (!option.isEmpty()) options.add(option.trim());
+                JSONArray configuredOptions = config.optJSONArray("options");
+                if (configuredOptions != null) {
+                    for (int i = 0; i < configuredOptions.length(); i++) {
+                        JSONObject option = configuredOptions.optJSONObject(i);
+                        if (option != null && !option.optBoolean("disabled", false)) {
+                            String optionValue = option.optString("value", "");
+                            if (!optionValue.isEmpty()) options.add(optionValue);
+                        }
+                    }
+                } else {
+                    String first = config.optString("default_value", "");
+                    if (!first.isEmpty()) options.add(first);
+                    String rest = config.optString("min_value", "");
+                    for (String option : rest.split(",")) if (!option.isEmpty()) options.add(option.trim());
+                }
                 if (options.isEmpty()) return;
                 int index = options.indexOf(value);
                 next = options.get((index + 1 + options.size()) % options.size());
@@ -591,7 +755,7 @@ final class AstryxOverlayController {
                 editTextConfig(config, key, value);
                 return;
             } else if (type == 7) {
-                next = "true";
+                next = config.optString("action_value", "true");
             } else {
                 return;
             }
@@ -602,7 +766,17 @@ final class AstryxOverlayController {
 
         private void editTextConfig(JSONObject config, String key, String currentValue) {
             EditText editor = new EditText(activity);
-            editor.setSingleLine(true);
+            boolean multiline = config.optBoolean("multiline", false);
+            editor.setSingleLine(!multiline);
+            if (multiline) {
+                editor.setMinLines(3);
+                editor.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+                editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            }
+            String placeholder = config.optString("placeholder", "");
+            if (!placeholder.isEmpty()) editor.setHint(placeholder);
             editor.setText(currentValue);
             editor.setSelection(editor.length());
             new AlertDialog.Builder(activity)
@@ -721,8 +895,8 @@ final class AstryxOverlayController {
                     int pitch = Math.max(1, dp(53));
                     if (selectedModuleId != null) {
                         JSONObject module = findModule(selectedModuleId);
-                        JSONArray configs = module == null ? null : module.optJSONArray("configs");
-                        int count = configs == null ? 0 : configs.length();
+                        JSONArray configs = module == null ? new JSONArray() : configRows(module);
+                        int count = configs.length();
                         int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
                         configScrollOffset = Math.max(0, Math.min(Math.max(0, count - visible),
                                 touchStartScroll + Math.round(delta / pitch)));
@@ -750,9 +924,9 @@ final class AstryxOverlayController {
                 if (y >= dp(88)) {
                     int slot = (int) ((y - dp(88)) / dp(53));
                     JSONObject module = findModule(selectedModuleId);
-                    JSONArray configs = module == null ? null : module.optJSONArray("configs");
+                    JSONArray configs = module == null ? new JSONArray() : configRows(module);
                     int index = configScrollOffset + slot;
-                    if (configs != null && slot >= 0 && index < configs.length()) {
+                    if (slot >= 0 && index < configs.length()) {
                         JSONObject config = configs.optJSONObject(index);
                         if (config != null) changeConfig(config, event.getX());
                     }
