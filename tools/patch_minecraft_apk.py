@@ -83,7 +83,7 @@ def read_runtime(runtime_zip: Path) -> tuple[list[tuple[str, bytes]], dict[str, 
                 data = archive.read(entry)
             except KeyError as error:
                 raise RuntimeError(f"Required native library is missing: {entry}") from error
-            if len(data) < 4096 or data[:4] != b"\\x7fELF" or int.from_bytes(data[18:20], "little") != 183:
+            if len(data) < 4096 or data[:4] != b"\x7fELF" or int.from_bytes(data[18:20], "little") != 183:
                 raise RuntimeError(f"Native library is missing or not AArch64: {entry}")
             libraries[entry] = data
         try:
