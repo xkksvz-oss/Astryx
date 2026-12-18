@@ -15,6 +15,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.levimc.launcher.core.mods.inbuilt.ExternalModBridge;
+
 final class AstryxOverlayController {
     private static final String PREFS = "astryx_embedded_hud";
     private static final String KEY_CLOCK = "clock";
@@ -269,7 +273,43 @@ final class AstryxOverlayController {
     private final class PanelView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF row = new RectF();
+        private int scrollOffset;
+        private float touchStartY;
+        private int touchStartScroll;
+        private boolean dragged;
         PanelView() { super(activity); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+
+        private JSONArray modules() {
+            try {
+                String payload = ExternalModBridge.getExternalModsInfo();
+                return payload == null ? new JSONArray() : new JSONArray(payload);
+            } catch (Exception ignored) {
+                return new JSONArray();
+            }
+        }
+
+        private void drawModuleRow(Canvas canvas, JSONObject module, float top) {
+            String name = module.optString("display_name", "Module");
+            String description = module.optString("description", "");
+            boolean isEnabled = module.optBoolean("enabled", false);
+            row.set(dp(14), top, getWidth() - dp(14), top + dp(48));
+            paint.setColor(0xFFF5F6FA);
+            canvas.drawRoundRect(row, dp(9), dp(9), paint);
+            canvas.save();
+            canvas.clipRect(row.left + dp(9), row.top, row.right - dp(58), row.bottom);
+            text(canvas, name, row.left + dp(10), row.top + dp(19), dp(11), 0xFF22283A, true);
+            String shortDescription = description.length() > 42
+                    ? description.substring(0, 39) + "..." : description;
+            text(canvas, shortDescription, row.left + dp(10), row.top + dp(36),
+                    dp(8), 0xFF777F91, false);
+            canvas.restore();
+            float cx = row.right - dp(25), cy = row.centerY();
+            paint.setColor(isEnabled ? 0xFF5669C5 : 0xFFD2D6E0);
+            canvas.drawRoundRect(new RectF(cx - dp(15), cy - dp(9), cx + dp(15), cy + dp(9)),
+                    dp(10), dp(10), paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(isEnabled ? cx + dp(6) : cx - dp(6), cy, dp(6), paint);
+        }
         private void text(Canvas c, String value, float x, float y, float size, int color, boolean bold) {
             paint.setColor(color); paint.setTextSize(size);
             paint.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
@@ -294,25 +334,82 @@ final class AstryxOverlayController {
             paint.setColor(0xFF4356A8);
             canvas.drawRoundRect(new RectF(0, 0, getWidth(), dp(7)), dp(5), dp(5), paint);
             text(canvas, "✦  ASTRYX", dp(18), dp(38), dp(19), 0xFF22283A, true);
-            text(canvas, "IN-GAME HUD  ·  by Afterdarkz1", dp(18), dp(58), dp(9), 0xFF7B8292, false);
-            text(canvas, nativeReady ? "Native bridge connected" : "Java HUD active · native pending",
+            text(canvas, "NATIVE MODULES  ·  by Afterdarkz1", dp(18), dp(58), dp(9), 0xFF7B8292, false);
+            JSONArray items = modules();
+            int count = items.length();
+            int visible = Math.max(1, (getHeight() - dp(116)) / dp(53));
+            int maxScroll = Math.max(0, count - visible);
+            scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
+            text(canvas, nativeReady ? (count + " modules detected") : "Native module bridge unavailable",
                     dp(18), dp(84), dp(9), nativeReady ? 0xFF4356A8 : 0xFF8A6B2A, true);
-            drawRow(canvas, "ASTRYX label", "Show the client identifier", KEY_TAG, true, dp(102));
-            drawRow(canvas, "Clock", "Show local time in the HUD", KEY_CLOCK, false, dp(164));
-            drawRow(canvas, "Session timer", "Show time since game opened", KEY_SESSION, false, dp(226));
-            text(canvas, "Tap the star button to close this panel.", dp(18), getHeight() - dp(17),
-                    dp(9), 0xFF7B8292, false);
+            if (count == 0) {
+                text(canvas, "No native modules registered yet.", dp(18), dp(128),
+                        dp(10), 0xFF777F91, false);
+            } else {
+                for (int slot = 0; slot < visible; slot++) {
+                    int index = scrollOffset + slot;
+                    if (index >= count) break;
+                    JSONObject module = items.optJSONObject(index);
+                    if (module != null) drawModuleRow(canvas, module, dp(96) + slot * dp(53));
+                }
+                if (count > visible) {
+                    float trackTop = dp(96), trackBottom = trackTop + visible * dp(53) - dp(5);
+                    float trackX = getWidth() - dp(5);
+                    paint.setColor(0xFFE6E9F1);
+                    canvas.drawRoundRect(trackX, trackTop, trackX + dp(2), trackBottom, dp(2), dp(2), paint);
+                    float thumbHeight = Math.max(dp(22), (trackBottom - trackTop) * visible / count);
+                    float thumbTop = trackTop + (trackBottom - trackTop - thumbHeight)
+                            * scrollOffset / Math.max(1f, maxScroll);
+                    paint.setColor(0xFF5669C5);
+                    canvas.drawRoundRect(trackX - dp(1), thumbTop, trackX + dp(3),
+                            thumbTop + thumbHeight, dp(2), dp(2), paint);
+                }
+            }
+            text(canvas, "Tap a module to enable or disable  ·  swipe to scroll",
+                    dp(14), getHeight() - dp(15), dp(8), 0xFF7B8292, false);
         }
+
         @Override public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                touchStartY = event.getY();
+                touchStartScroll = scrollOffset;
+                dragged = false;
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                float delta = touchStartY - event.getY();
+                if (Math.abs(delta) > dp(7)) dragged = true;
+                if (dragged) {
+                    int pitch = Math.max(1, dp(53));
+                    scrollOffset = Math.max(0, touchStartScroll + Math.round(delta / pitch));
+                    invalidate();
+                }
+                return true;
+            }
             if (event.getAction() != MotionEvent.ACTION_UP) return true;
+            if (dragged) return true;
             float y = event.getY();
             if (y < dp(52) && event.getX() > getWidth() - dp(54)) {
-                closePanel(); return true;
+                closePanel();
+                return true;
             }
-            if (y >= dp(102) && y < dp(156)) toggle(KEY_TAG, true);
-            else if (y >= dp(164) && y < dp(218)) toggle(KEY_CLOCK, false);
-            else if (y >= dp(226) && y < dp(280)) toggle(KEY_SESSION, false);
+            if (y >= dp(96)) {
+                int slot = (int) ((y - dp(96)) / dp(53));
+                int index = scrollOffset + slot;
+                JSONArray items = modules();
+                if (slot >= 0 && index < items.length()) {
+                    JSONObject module = items.optJSONObject(index);
+                    if (module != null) {
+                        String id = module.optString("module_id", "");
+                        if (!id.isEmpty()) {
+                            ExternalModBridge.toggleExternalMod(id,
+                                    !module.optBoolean("enabled", false));
+                        }
+                    }
+                }
+            }
             invalidate();
+            if (hudView != null) hudView.invalidate();
             return true;
         }
     }
