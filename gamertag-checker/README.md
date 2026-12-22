@@ -18,6 +18,10 @@ An archived community checker uses the gamertag reservation endpoint, but its ow
 
 For definitive availability, open the official Xbox page and enter the candidate while signed in. Xbox itself must show the final result.
 
+## Analysis of the uploaded checker
+
+A static analysis of the supplied `!GamertagsChecker (1).exe` is documented in [SOURCE_ANALYSIS.md](./SOURCE_ANALYSIS.md). It queries the independent XboxGamertag profile-search site and infers whether a public profile exists; it does not call Microsoft's reservation system. XboxGamertag's current terms prohibit scraping in bulk or by automated means, so this project does not reproduce that traffic pattern.
+
 ## Rules are account-dependent
 
 This tool intentionally labels its check as a **basic local format check**, not a full Microsoft policy validator. The user's requested 1–13 character range is a project setting, not a claim that every Xbox account can register every length. Xbox's current documentation distinguishes classic and modern gamertags, and the 2026 Xbox Insider preview describes a 15-character option for certain unique gamertags.
