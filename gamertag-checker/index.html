@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10142c"><meta name="description" content="Validador local para gamertags de Minecraft Bedrock.">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>Bedrock Gamertag Checker</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0e1b;--line:rgba(164,177,255,.18);--muted:#aab2d3;--text:#f4f6ff;--blue:#6dcaff;--green:#62e6b2;--yellow:#ffd477;--red:#ff879b}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--text);background:radial-gradient(ellipse at 15% 0%,rgba(99,91,210,.25),transparent 38rem),radial-gradient(ellipse at 100% 20%,rgba(31,153,213,.14),transparent 32rem),var(--bg);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{width:min(920px,calc(100% - 32px));margin:auto;padding:42px 0 54px}header{margin-bottom:24px}.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;color:#c9c8ff;background:rgba(108,105,207,.12);font-size:12px;letter-spacing:.09em;text-transform:uppercase}.orb{width:7px;height:7px;border-radius:50%;background:var(--blue);box-shadow:0 0 14px var(--blue)}
+h1{margin:17px 0 8px;font-size:clamp(34px,7vw,54px);line-height:1.03;letter-spacing:-.045em}h1 span{color:transparent;background:linear-gradient(90deg,var(--blue),#b5a5ff 70%);background-clip:text}.intro{max-width:680px;margin:0;color:var(--muted);font-size:16px}
+.panel{padding:clamp(18px,4vw,28px);border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,rgba(32,39,78,.9),rgba(16,20,42,.94));box-shadow:0 22px 70px rgba(0,0,0,.22)}.panel+.panel{margin-top:16px}.section-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}h2{margin:0;font-size:18px;letter-spacing:-.02em}.tag{color:#c4caff;font-size:12px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;white-space:nowrap}
+label{display:block;margin:0 0 8px;color:#dce2ff;font-size:13px;font-weight:650}.input-row{display:flex;gap:10px}input,textarea{width:100%;min-width:0;color:var(--text);outline:none;border:1px solid rgba(160,174,255,.24);border-radius:12px;background:rgba(7,10,25,.58);font:inherit;transition:border-color .18s,box-shadow .18s}input{height:52px;padding:0 15px;font-size:17px}textarea{min-height:124px;padding:13px 15px;resize:vertical}input:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(109,202,255,.12)}input::placeholder,textarea::placeholder{color:#747eaa}
+button,.link-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-radius:12px;color:#10152b;background:linear-gradient(110deg,#82dcff,#b3a5ff);font:inherit;font-weight:750;text-decoration:none;cursor:pointer;transition:transform .16s,filter .16s}button:hover,.link-button:hover{transform:translateY(-1px);filter:brightness(1.06)}button.secondary,.link-button.secondary{color:#e6eaff;border:1px solid var(--line);background:rgba(139,150,221,.11)}
+.hint{margin:9px 0 0;color:var(--muted);font-size:12px}.result{display:none;margin-top:17px;padding:16px;border-radius:14px;border:1px solid var(--line);background:rgba(8,12,28,.58)}.result.show{display:block}.result-title{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:7px;font-weight:750}.pill{padding:3px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;text-transform:uppercase}.ok{color:var(--green);background:rgba(98,230,178,.12)}.bad{color:var(--red);background:rgba(255,135,155,.12)}.pending{color:var(--yellow);background:rgba(255,212,119,.12)}.result p{margin:4px 0;color:var(--muted);font-size:13px}.official{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.list-results{display:grid;gap:8px;margin-top:14px}
+.item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(7,10,25,.42)}.item-name{min-width:0;overflow-wrap:anywhere;font-weight:650}.item small{display:block;color:var(--muted);font-weight:400}.notice{display:grid;grid-template-columns:24px 1fr;gap:11px;padding:15px;border:1px solid rgba(255,212,119,.22);border-radius:14px;background:rgba(255,212,119,.055)}.notice strong{display:block;margin-bottom:2px;color:#ffe1a0}.notice p{margin:0;color:var(--muted);font-size:13px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.step{padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(31,39,76,.72)}.step b{display:block;margin-bottom:4px;color:#c5dfff;font-size:12px}.step span{color:var(--muted);font-size:12px}footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;color:#7882a9;font-size:12px}
+@media(max-width:620px){.wrap{padding-top:30px}.input-row{flex-direction:column}.input-row button{width:100%}.steps{grid-template-columns:1fr}footer{flex-direction:column}}
+</style></head>
+<body><main class="wrap">
+<header><div class="eyebrow"><i class="orb"></i> Minecraft Bedrock · Xbox</div><h1>Gamertag <span>Checker</span></h1><p class="intro">Comprueba el formato de nombres de 1 a 13 caracteres y prepara una lista. La disponibilidad real se confirma dentro de Xbox; este sitio no inventa resultados.</p></header>
+<section class="panel" aria-labelledby="single-title"><div class="section-head"><h2 id="single-title">Comprobar un nombre</h2><span class="tag">1–13 caracteres</span></div><label for="gamertag">Gamertag que quieres revisar</label><div class="input-row"><input id="gamertag" type="text" maxlength="13" autocomplete="off" spellcheck="false" placeholder="Escribe un nombre…" aria-describedby="single-hint"><button id="check-one" type="button">Revisar formato ↗</button></div><p class="hint" id="single-hint">La revisión local no consulta ni modifica tu cuenta de Xbox.</p><div id="single-result" class="result" aria-live="polite"></div></section>
+<section class="panel" aria-labelledby="bulk-title"><div class="section-head"><h2 id="bulk-title">Revisar varios nombres</h2><span class="tag">Hasta 100 por lista</span></div><label for="bulk-input">Un nombre por línea</label><textarea id="bulk-input" spellcheck="false" placeholder="Afterdarkz&#10;Astryx&#10;CubeCraft"></textarea><p class="hint">Se valida cada línea por separado. Los nombres no se envían a ningún servidor.</p><div class="official"><button id="check-list" type="button">Revisar lista</button><button id="clear-list" type="button" class="secondary">Limpiar</button></div><div id="list-results" class="list-results" aria-live="polite"></div></section>
+<section class="panel"><div class="notice"><div aria-hidden="true">⚠️</div><div><strong>Formato correcto no significa “disponible”</strong><p>Xbox no ofrece en esta herramienta una comprobación pública anónima y documentada de reserva. Un nombre puede pasar la validación y aun así estar ocupado, bloqueado o no cumplir alguna regla específica de Xbox.</p></div></div><div class="steps"><div class="step"><b>01 · Copia el nombre</b><span>Usa el resultado de la revisión local.</span></div><div class="step"><b>02 · Abre Xbox</b><span>Inicia sesión directamente en el dominio oficial.</span></div><div class="step"><b>03 · Confirma allí</b><span>Escribe el gamertag y usa “Check availability”.</span></div></div><div class="official"><a class="link-button" href="https://social.xbox.com/changegamertag" target="_blank" rel="noopener noreferrer">Abrir comprobador oficial de Xbox ↗</a></div><p class="hint">No escribas tu contraseña ni códigos de seguridad en esta página. El inicio de sesión ocurre únicamente en Xbox.</p></section>
+<footer><span>Bedrock Gamertag Checker · herramienta independiente</span><span>by Afterdarkz1</span></footer></main>
+<script>
+(function(){
+'use strict';
+var oneInput=document.getElementById('gamertag'),oneResult=document.getElementById('single-result'),bulkInput=document.getElementById('bulk-input'),listResults=document.getElementById('list-results');
+function countChars(value){return Array.from(value).length;}
+function validate(raw){
+var name=String(raw||'').normalize('NFC'),trimmed=name.trim();
+if(!trimmed)return{valid:false,name:name,message:'Escribe un gamertag.'};
+if(trimmed!==name)return{valid:false,name:name,message:'Quita los espacios del principio o del final.'};
+var length=countChars(name);
+if(length<1||length>13)return{valid:false,name:name,message:'Debe tener entre 1 y 13 caracteres.'};
+if(/\s{2,}/u.test(name))return{valid:false,name:name,message:'Evita los espacios consecutivos.'};
+var allowed;
+try{allowed=/^[\p{L}\p{N} ]+$/u.test(name);}catch(e){allowed=/^[A-Za-z0-9 ]+$/.test(name);}
+if(!allowed)return{valid:false,name:name,message:'Usa letras, números y espacios sencillos en esta revisión básica.'};
+return{valid:true,name:name,message:'El nombre pasa la revisión básica de formato.'};
+}
+function renderSingle(){
+var result=validate(oneInput.value);oneResult.className='result show';oneResult.replaceChildren();
+var title=document.createElement('div');title.className='result-title';
+var name=document.createElement('span');name.textContent=result.name||'Sin nombre';
+var pill=document.createElement('span');pill.className='pill '+(result.valid?'ok':'bad');pill.textContent=result.valid?'Formato válido':'Formato no válido';title.append(name,pill);
+var description=document.createElement('p');description.textContent=result.message;
+var status=document.createElement('p');status.textContent=result.valid?'Disponibilidad en Xbox: SIN CONFIRMAR. Este resultado no significa que esté libre.':'Disponibilidad en Xbox: sin consultar.';
+oneResult.append(title,description,status);
+}
+function renderList(){
+var entries=bulkInput.value.split(/\r?\n/).map(function(line){return line.trim();}).filter(Boolean);listResults.replaceChildren();
+if(!entries.length){var empty=document.createElement('p');empty.className='hint';empty.textContent='Añade al menos un nombre para revisar.';listResults.append(empty);return;}
+var limited=entries.slice(0,100);
+limited.forEach(function(entry){
+var result=validate(entry),row=document.createElement('div');row.className='item';
+var left=document.createElement('div');left.className='item-name';left.textContent=entry;
+var note=document.createElement('small');note.textContent=result.message;left.append(note);
+var pill=document.createElement('span');pill.className='pill '+(result.valid?'ok':'bad');pill.textContent=result.valid?'Formato OK':'Inválido';row.append(left,pill);listResults.append(row);
+});
+if(entries.length>100){var warning=document.createElement('p');warning.className='hint';warning.textContent='Se revisaron los primeros 100 nombres; los demás se omitieron.';listResults.append(warning);}
+var disclaimer=document.createElement('p');disclaimer.className='hint';disclaimer.textContent='Ninguna fila tiene disponibilidad confirmada por Xbox.';listResults.append(disclaimer);
+}
+document.getElementById('check-one').addEventListener('click',renderSingle);
+oneInput.addEventListener('keydown',function(event){if(event.key==='Enter')renderSingle();});
+document.getElementById('check-list').addEventListener('click',renderList);
+document.getElementById('clear-list').addEventListener('click',function(){bulkInput.value='';listResults.replaceChildren();});
+oneInput.addEventListener('input',function(){if(countChars(oneInput.value)>13)oneInput.value=Array.from(oneInput.value).slice(0,13).join('');});
+}());
+</script></body></html>
