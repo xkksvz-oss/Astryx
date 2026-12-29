@@ -2,6 +2,7 @@ services:
   - type: web
     name: lyber-chat
     runtime: node
+    plan: free
     rootDir: lyber-chat
     buildCommand: npm install
     startCommand: npm start
