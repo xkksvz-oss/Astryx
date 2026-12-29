@@ -1,33 +1,39 @@
-# Lyber Chat
+# Lyber Chat (privado)
 
-Chat web en español conectado a Lyber mediante `POST /v1/chat/completions`. La clave de Lyber permanece en variables privadas del servidor y la app exige una contraseña de acceso.
+Chat personal en español conectado a Lyber mediante su API compatible con OpenAI. Este proyecto se mantiene en la rama privada `lyber-chat` del repositorio `Astryx`; no incluye configuración de publicación ni despliegue público.
 
-## Publicar desdde GitHub
+## Abrir desde GitHub sin Termux
 
-La rama incluye un `render.yaml` En la raíz del repositorio para desplegar el servidor Node en Render desde GitHub; el servicio utiliza `lyber-chat` como carpeta raíz. Después de conectar el repositorio/branch en Render, configura estas variables privadas en el panel del servicio:
+1. Abre la rama `lyber-chat` del repositorio privado.
+2. Pulsa **Code → Codespaces → Create codespace on lyber-chat**.
+3. Al terminar de preparar el entorno, abre la terminal integrada.
+4. Añade los secretos de Codespaces al repositorio desde **Settings → Secrets and variables → Codespaces**:
+   - `LYBER_API_KEY`: tu clave privada de Lyber.
+   - `APP_PASSWORD`: una contraseña privada para abrir el chat.
+5. Si ya habías creado el Codespace antes de añadir los secretos, reinícialo.
+6. En la terminal integrada ejecuta:
+   ```bash
+   cd lyber-chat && npm start
+   ```
+7. Abre la pestaña **Ports**, entra al puerto `3000` y comprueba que su visibilidad sea **Private**. No la cambies a Public.
 
-- `LYBER_API_KEY`: clave API de Lyber.
-- `APP_PASSWORD`: contraseña larga y privada que usarás para abrir el chat.
+Los Codespaces mantienen privados los puertos reenviados de forma predeterminada; solo la cuenta que creó el Codespace puede acceder tras autenticarse en GitHub. El Codespace debe seguir activo para que el chat funcione.
 
-No introduzcas esas variables en archivos del repositorio, commits, frontend ni capturas. El servicio escucha en `0.0.0.0` y usa el puerto que proporciona el hosting. El endpoint `/api/health` se utiliza para comprobar la disponibilidad del servidor.
+## Conexión con Lyber
 
-## Ejecutar localmente (opcional)
+- Base URL: `https://api.lyber.ai/v1`
+- Catálogo de modelos: `GET /v1/models`
+- Chat: `POST /v1/chat/completions`
+- Autenticación del proveedor: `Authorization: Bearer $LYBER_API_KEY`
 
-Requiere Node.js 20 o posterior. Copia `.env.example` a `.env`, completa ambas variables privadas y ejecuta `npm start`. Abre `http://localhost:3000`.
+La aplicación carga los modelos disponibles para tu clave y envía el historial de mensajes al endpoint Chat Completions. Solo utiliza identificadores de modelo que aparezcan habilitados en el catálogo de tu cuenta.
 
-## Cómo funciona
+## Seguridad y privacidad
 
-- `GET /api/models` lee el catálogo disponible en tu cuenta Lyber.
-- `POST /api/chat` envía el historial al endpoint de Chat Completions.
-- La clave Lyber solo existe en el servidor, en `LYBER_API_KEY`.
-- `APP_PASSWORD` protege el acceso a las rutas de API de la app.
-- La interfaz conserva la contraseña de acceso solo en `sessionStorage` durante la pestaña actual.
-- Se incluye una instrucción de sistema para mantener las respuestas adecuadas para adolescentes; aun asíİ ningún prompt garantiza por sí solo que un modelo siempre responda de forma segura.
+- No subas `.env`, claves API ni contraseñas a GitHub.
+- Guarda `LYBER_API_KEY` y `APP_PASSWORD` únicamente como secretos de Codespaces.
+- Mantén el puerto `3000` con visibilidad **Private**.
+- No compartas el enlace privado del puerto.
+- Las respuestas de Lyber pueden consumir saldo o crédito de tu cuenta. Revisa sus precios y límites antes de usar modelos.
 
-## Costos y modelos
-
-Lyber cobra según el modelo y el uso de tokens. Consulta el catálogo y las tarifas vigentes antes de usarlo: https://www.lyber.ai/docs/models/. La API requiere una clave válida con saldo y acceso al modelo.
-
-## Seguridad
-
-No subas `.env` ni compartas tu clave. Si una clave se filtra, revícala desde el panel de Lyber. Usa una contraseña de acceso única y limita el gasto de la clave desde la cuenta Lyber.
+Documentación oficial: [Lyber API](https://www.lyber.ai/docs/) · [Seguridad de GitHub Codespaces](https://docs.github.com/en/codespaces/reference/security-in-github-codespaces).
