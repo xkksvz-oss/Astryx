@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d13">
+  <meta name="description" content="Chat personal conectado a Lyber AI">
+  <title>Lyber Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-row">
+        <div class="brand-mark"><span></span><span></span><span></span></div>
+        <div class="brand-name">lyber<span>.</span></div>
+        <button class="icon-btn close-sidebar" id="closeSidebar" aria-label="Cerrar menú">×</button>
+      </div>
+      <button class="new-chat" id="newChat"><span class="plus">＋</span> Nuevo chat</button>
+      <div class="side-label">TU ESPACIO</div>
+      <button class="side-item active"><span>◷</span> Conversación actual</button>
+      <div class="side-bottom">
+        <div class="connection-card">
+          <div class="connection-head"><span class="status-dot" id="statusDot"></span><span id="connectionText">Comprobando conexión</span></div>
+          <p>Conexión privada mediante tu servidor.</p>
+        </div>
+        <button class="side-item settings-link" id="openSettings"><span>⚙</span> Configuración</button>
+        <div class="side-foot">INTERFAZ INDEPENDIENTE · NO OFICIAL</div>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Abrir menú">☰</button>
+        <div class="mobile-brand">lyber<span>.</span></div>
+        <div class="model-wrap">
+          <span class="model-caption">MODELO</span>
+          <select id="modelSelect" aria-label="Modelo de IA"><option value="">Cargando modelos…</option></select>
+          <span class="select-chevron">⌄</span>
+        </div>
+        <button class="top-settings" id="openSettingsTop" aria-label="Configuración">⚙</button>
+      </header>
+
+      <section class="chat-area" id="chatArea">
+        <div class="welcome" id="welcome">
+          <div class="welcome-orb"><div class="orb-core"></div><div class="orb-ring ring-one"></div><div class="orb-ring ring-two"></div></div>
+          <div class="eyebrow"><i></i> LYBER AI · CHAT</div>
+          <h1>¿Qué tienes<br><em>en mente?</em></h1>
+          <p>Pregunta, explora ideas o empieza algo nuevo.<br>Tu conversación comienza aquí.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Explícame un tema interesante de ciencia de forma sencilla."><span>✳</span><b>Aprender algo</b><small>Descubre un tema nuevo</small><i>↗</i></button>
+            <button class="suggestion" data-prompt="Ayúdame a pensar en una idea creativa para un proyecto."><span>⌘</span><b>Crear una idea</b><small>Haz lluvia de ideas</small><i>↗</i></button>
+            <button class="suggestion" data-prompt="Ayúdame a resolver este problema paso a paso: "><span>⌁</span><b>Resolver algo</b><small>Vamos paso a paso</small><i>↗</i></button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form class="composer" id="chatForm">
+          <textarea id="promptInput" rows="1" placeholder="Escribe tu mensaje…" aria-label="Escribe tu mensaje" maxlength="12000"></textarea>
+          <div class="composer-bottom">
+            <div class="composer-hint"><span>↵</span> para enviar <span class="hint-divider">·</span> <span>Shift + ↵</span> nueva línea</div>
+            <button class="send-btn" id="sendBtn" type="submit" aria-label="Enviar mensaje"><span>Enviar</span><b>↑</b></button>
+          </div>
+        </form>
+        <div class="disclaimer">Los modelos pueden variar en sus respuestas. No compartas datos personales o sensibles.</div>
+      </footer>
+    </main>
+  </div>
+  <div class="mobile-scrim" id="mobileScrim"></div>
+
+  <dialog class="settings-dialog" id="settingsDialog">
+    <form method="dialog" class="dialog-head"><div><div class="dialog-kicker">PREFERENCIAS</div><h2>Configuración</h2></div><button class="icon-btn" aria-label="Cerrar">×</button></form>
+    <div class="settings-body">
+      <div class="setting-row"><div><b>Conexión Lyber</b><p>La clave se guarda en el servidor, nunca en este navegador.</p></div><span class="secure-pill">PROTEGIDA</span></div>
+      <div class="settings-note" id="settingsStatus">Comprobando si el servidor tiene una clave configurada…</div>
+      <div class="setting-row"><div><b>Modelo activo</b><p>Los modelos disponibles dependen de tu cuenta Lyber.</p></div></div>
+      <button class="secondary-btn" id="reloadModels" type="button">↻ Actualizar modelos</button>
+      <div class="help-block"><b>Variables privadas del servidor</b><ol><li><code>LYBER_API_KEY</code>: tu clave de Lyber.</li><li><code>APP_PASSWORD</code>: contraseña para entrar a esta página.</li></ol><b>La clave API nunca se envía al navegador ni se guarda en GitHub.</b><br><a href="https://www.lyber.ai/docs/quickstart/" target="_blank" rel="noreferrer">Ver guía oficial de Lyber ↗</a></div><button class="secondary-btn" id="changeAccess" type="button">Cerrar sesión</button>
+    </div>
+  </dialog>
+
+  <dialog class="settings-dialog access-dialog" id="accessDialog">
+    <form id="accessForm" class="access-form">
+      <div class="dialog-kicker">ACCESO PRIVADO</div>
+      <h2>Bienvenido a Lyber Chat</h2>
+      <p>Introduce la contraseña privada configurada en el servidor. No es tu clave API de Lyber.</p>
+      <label for="appPasswordInput">Contraseña de acceso</label>
+      <input id="appPasswordInput" type="password" autocomplete="current-password" required placeholder="Tu contraseña privada">
+      <button class="secondary-btn" type="submit">Entrar al chat</button>
+      <div class="settings-note" id="accessError" role="status"></div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: lyber-chat
+    runtime: node
+    rootDir: lyber-chat
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LYBER_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
