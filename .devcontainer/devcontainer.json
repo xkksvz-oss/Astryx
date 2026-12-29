@@ -1,0 +1,13 @@
+{
+  "name": "Lyber Chat (private)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-20-bookworm",
+  "postCreateCommand": "cd lyber-chat && npm install",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Lyber Chat (private)",
+      "onAutoForward": "openBrowser",
+      "visibility": "private"
+    }
+  }
+}
