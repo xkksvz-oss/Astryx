@@ -49,6 +49,17 @@ Android scoped storage does not expose a Java Edition `.minecraft` directory to 
 
 `/data/user/0/com.sirius/files/sirius/configs/`
 
+## Phase 4 — Floating Android overlay
+
+Implemented:
+- Optional floating SIRIUS orb above other Android apps, with explicit user-granted overlay permission.
+- Drag-to-move behavior and edge snapping.
+- Compact panel with FPS/CPS placeholders and an explicit live-data disclaimer.
+- Foreground service notification while the floating overlay is active.
+- In-app enable/disable control; the overlay can also be stopped from its panel.
+
+This is an Android `TYPE_APPLICATION_OVERLAY` window. It is not injected into Bedrock's renderer and does not read game telemetry. FPS/CPS remain `--` until a supported game-data bridge is implemented. Device-level behavior still needs physical testing.
+
 ## Build
 
 The repository's GitHub Actions workflow compiles the debug APK with JDK 17, Gradle 8.7, Android SDK 35, NDK 27.0.12077973 and CMake 3.22.1. To build locally, open the project in Android Studio with those components installed and run `gradle :app:assembleDebug`.

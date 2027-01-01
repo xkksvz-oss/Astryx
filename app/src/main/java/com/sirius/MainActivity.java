@@ -1,11 +1,15 @@
 package com.sirius;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.net.Uri;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -30,6 +34,7 @@ import com.sirius.settings.NumberSetting;
 import com.sirius.settings.Setting;
 import com.sirius.settings.StringSetting;
 import com.sirius.ui.HudEditorView;
+import com.sirius.ui.SiriusOverlayService;
 
 import java.text.DecimalFormat;
 import java.util.List;
@@ -48,6 +53,8 @@ public final class MainActivity extends Activity {
     private ModuleCategory selectedCategory = ModuleCategory.RENDER;
     private boolean hudTab;
     private HudEditorView hudEditor;
+    private TextView overlayToggle;
+    private static final int REQUEST_OVERLAY_PERMISSION = 4107;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -133,6 +140,16 @@ public final class MainActivity extends Activity {
         TextView note = text("Companion mode · Bedrock live data is not connected", 11, MUTED, false);
         note.setPadding(0, dp(8), 0, 0);
         card.addView(note);
+
+        overlayToggle = text("ENABLE FLOATING ORB", 10, TEXT, true);
+        overlayToggle.setGravity(Gravity.CENTER);
+        overlayToggle.setPadding(dp(12), dp(11), dp(12), dp(11));
+        overlayToggle.setBackground(pill(Color.rgb(255, 252, 243), GOLD, 1));
+        LinearLayout.LayoutParams overlayParams = matchWrap();
+        overlayParams.topMargin = dp(12);
+        card.addView(overlayToggle, overlayParams);
+        overlayToggle.setOnClickListener(v -> toggleOverlay());
+        updateOverlayButton();
         return card;
     }
 
@@ -494,6 +511,68 @@ public final class MainActivity extends Activity {
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void toggleOverlay() {
+        if (SiriusOverlayService.isRunning()) {
+            stopService(new Intent(this, SiriusOverlayService.class));
+            updateOverlayButton();
+            Toast.makeText(this, "SIRIUS overlay stopped", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !Settings.canDrawOverlays(this)) {
+            Intent permission = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivityForResult(permission, REQUEST_OVERLAY_PERMISSION);
+            return;
+        }
+        startOverlayService();
+    }
+
+    private void startOverlayService() {
+        try {
+            Intent service = new Intent(this, SiriusOverlayService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(service);
+            } else {
+                startService(service);
+            }
+            if (overlayToggle != null) overlayToggle.setText("STOP FLOATING ORB");
+            Toast.makeText(this, "SIRIUS floating orb enabled", Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException exception) {
+            Toast.makeText(this, "Could not start the overlay: " + exception.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateOverlayButton() {
+        if (overlayToggle != null) {
+            overlayToggle.setText(SiriusOverlayService.isRunning()
+                    ? "STOP FLOATING ORB" : "ENABLE FLOATING ORB");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_OVERLAY_PERMISSION) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                    || Settings.canDrawOverlays(this)) {
+                startOverlayService();
+            } else {
+                Toast.makeText(this, "Overlay permission was not granted",
+                        Toast.LENGTH_SHORT).show();
+            }
+            updateOverlayButton();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateOverlayButton();
     }
 
     @Override
