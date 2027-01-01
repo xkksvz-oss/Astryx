@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -25,7 +26,10 @@ public final class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
 
         TextView status = new TextView(this);
-        status.setText("Bedrock Android core · " + Sirius.nativeVersion());
+        status.setText("Bedrock Android · " + Sirius.nativeVersion()
+                + "\nCore systems: "
+                + ((Sirius) getApplication()).getCore().getModuleManager().size()
+                + " modules registered");
         status.setTextColor(Color.rgb(90, 90, 90));
         status.setTextSize(14);
         status.setGravity(Gravity.CENTER);
@@ -34,5 +38,14 @@ public final class MainActivity extends Activity {
         root.addView(title);
         root.addView(status);
         setContentView(root);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        Sirius app = (Sirius) getApplication();
+        if (app.getCore() != null && app.getCore().onKeyDown(keyCode, event.getRepeatCount() > 0)) {
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
     }
 }
